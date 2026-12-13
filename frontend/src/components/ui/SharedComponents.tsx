@@ -1,0 +1,183 @@
+import React from 'react';
+import { X } from 'lucide-react';
+
+export const KpiCard: React.FC<{
+  label: string;
+  value: string | number;
+  subtext?: string;
+  icon?: React.ReactNode;
+  accent?: 'olive' | 'crimson' | 'gold';
+  onClick?: () => void;
+}> = ({ label, value, subtext, icon, accent = 'olive', onClick }) => {
+  const borderAccent =
+    accent === 'crimson'
+      ? 'border-l-4 border-l-crimson'
+      : accent === 'gold'
+      ? 'border-l-4 border-l-gold'
+      : 'border-l-4 border-l-olive';
+
+  return (
+    <div
+      onClick={onClick}
+      className={`card-surface p-4 ${borderAccent} ${
+        onClick ? 'cursor-pointer hover:bg-subtle transition-colors' : ''
+      }`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">{label}</p>
+          <p className="text-2xl font-bold text-ink mt-1.5 tabular-nums">{value}</p>
+          {subtext && <p className="text-xs text-muted mt-1">{subtext}</p>}
+        </div>
+        {icon && (
+          <div className="p-2 rounded bg-subtle border border-khakiborder text-olive shrink-0">
+            {icon}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
+  const normalized = (status || '').toUpperCase();
+  if (['SUBMITTED', 'COMPLETED', 'ACTIVE'].includes(normalized)) {
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold bg-sage-bg text-sage-text border border-olive/25">
+        {normalized.replace('_', ' ')}
+      </span>
+    );
+  }
+  if (['IN_PROGRESS', 'ASSIGNED'].includes(normalized)) {
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold bg-subtle text-ink border border-gold">
+        {normalized.replace('_', ' ')}
+      </span>
+    );
+  }
+  if (['CANCELLED', 'INACTIVE', 'UNASSIGNED'].includes(normalized)) {
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold bg-crimson/10 text-crimson border border-crimson/30">
+        {normalized.replace('_', ' ')}
+      </span>
+    );
+  }
+  // PENDING / DRAFT
+  return (
+    <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold bg-chrome text-muted border border-khakiborder">
+      {normalized.replace('_', ' ')}
+    </span>
+  );
+};
+
+export const PageHeader: React.FC<{
+  title: string;
+  description?: string;
+  breadcrumb?: string;
+  actions?: React.ReactNode;
+}> = ({ title, description, breadcrumb, actions }) => (
+  <div className="mb-6 pb-4 border-b border-khakiborder flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div>
+      {breadcrumb && (
+        <p className="text-[11px] font-semibold uppercase tracking-widest text-muted mb-1">
+          {breadcrumb}
+        </p>
+      )}
+      <h1 className="text-xl sm:text-2xl font-bold text-ink tracking-tight">{title}</h1>
+      {description && <p className="text-sm text-muted mt-1">{description}</p>}
+    </div>
+    {actions && <div className="flex flex-wrap items-center gap-2.5 shrink-0">{actions}</div>}
+  </div>
+);
+
+export const ProgressBar: React.FC<{ percentage: number; showLabel?: boolean }> = ({
+  percentage,
+  showLabel = true,
+}) => {
+  const clamped = Math.max(0, Math.min(100, percentage));
+  return (
+    <div className="flex items-center gap-2.5">
+      <div className="w-full h-2 rounded-full bg-chrome border border-khakiborder/70 overflow-hidden">
+        <div
+          className="h-full bg-olive transition-all duration-300"
+          style={{ width: `${clamped}%` }}
+        />
+      </div>
+      {showLabel && (
+        <span className="text-xs font-semibold text-ink tabular-nums w-11 text-right">
+          {clamped.toFixed(0)}%
+        </span>
+      )}
+    </div>
+  );
+};
+
+export const Modal: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle?: string;
+  maxWidth?: string;
+  children: React.ReactNode;
+}> = ({ open, onClose, title, subtitle, maxWidth = 'max-w-2xl', children }) => {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/50 backdrop-blur-[1px]">
+      <div
+        className={`w-full ${maxWidth} max-h-[90vh] flex flex-col bg-surface border border-khakiborder rounded-md shadow-elevated overflow-hidden`}
+      >
+        <div className="ceremonial-divider shrink-0" />
+        <div className="px-5 py-3.5 bg-chrome border-b border-khakiborder flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-bold text-ink">{title}</h3>
+            {subtitle && <p className="text-xs text-muted mt-0.5">{subtitle}</p>}
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded hover:bg-subtle text-muted hover:text-ink transition-colors"
+            aria-label="Close modal"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="p-5 overflow-y-auto">{children}</div>
+      </div>
+    </div>
+  );
+};
+
+export const EmptyState: React.FC<{
+  title: string;
+  description: string;
+  action?: React.ReactNode;
+}> = ({ title, description, action }) => (
+  <div className="py-12 px-6 text-center bg-subtle/50 rounded-md border border-dashed border-khakiborder">
+    <p className="text-sm font-semibold text-ink">{title}</p>
+    <p className="text-xs text-muted mt-1 max-w-md mx-auto">{description}</p>
+    {action && <div className="mt-4 flex justify-center">{action}</div>}
+  </div>
+);
+
+export function formatDateTime(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function formatDate(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}

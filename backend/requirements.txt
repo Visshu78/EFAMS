@@ -1,0 +1,24 @@
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+sqlalchemy>=2.0.36
+alembic>=1.14.0
+psycopg2-binary>=2.9.10
+pydantic>=2.10.0
+pydantic-settings>=2.6.1
+argon2-cffi>=23.1.0
+pyjwt>=2.10.0
+python-multipart>=0.0.18
+openpyxl>=3.1.5
+pytest>=8.3.4
+httpx>=0.28.0
+# Local GPU Handwritten OCR & AI Summary Prototype (RTX 4050 CUDA 12.4)
+# Install torch CUDA wheel via: pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+transformers>=4.50.0
+accelerate>=1.2.0
+bitsandbytes>=0.45.0
+pillow>=10.4.0
+opencv-python-headless>=4.10.0
+reportlab>=4.2.0
+qrcode[pil]>=8.0
+pymupdf>=1.25.0
+huggingface_hub>=0.27.0

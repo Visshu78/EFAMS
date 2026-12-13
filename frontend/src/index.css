@@ -1,0 +1,58 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg-canvas: #F4F2EC;
+    --bg-chrome: #EAE6DA;
+    --bg-surface: #FAF9F5;
+    --bg-subtle: #EFECE2;
+    --border-muted: #D8D2C3;
+    --text-primary: #1B2118;
+    --text-secondary: #52594E;
+    --accent-olive: #3F4A36;
+    --accent-olive-hover: #2E3627;
+    --accent-crimson: #B91C1C;
+    --accent-gold: #D4AF37;
+    --badge-bg: #E4E8DF;
+    --badge-fg: #2E3627;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+@layer components {
+  .card-surface {
+    @apply bg-surface border border-khakiborder rounded-md shadow-card;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md text-sm font-medium bg-olive text-white hover:bg-olive-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md text-sm font-medium bg-surface text-ink border border-khakiborder hover:bg-subtle transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-md text-sm font-medium bg-crimson text-white hover:opacity-90 transition-opacity disabled:opacity-50;
+  }
+
+  .input-field {
+    @apply w-full rounded-md border border-khakiborder bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-none focus:ring-2 focus:ring-olive/40 focus:border-olive transition-colors;
+  }
+
+  .label-text {
+    @apply block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5;
+  }
+
+  .ceremonial-divider {
+    height: 2px;
+    background: linear-gradient(90deg, #B91C1C 0%, #D4AF37 50%, #3F4A36 100%);
+  }
+}

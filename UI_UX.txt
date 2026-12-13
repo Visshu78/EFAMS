@@ -1,0 +1,28 @@
+Core Surface & Background Colors
+Main Page Background: #F4F2EC (Light Khaki Mist)
+
+Header / Navbar / Footer: #EAE6DA (Pale Sand)
+
+Card / Container Surface: #FAF9F5 (Warm Cream)
+
+Subtle Box / Highlight Surface: #EFECE2 (Soft Stone)
+
+Borders & Dividers: #D8D2C3 (Muted Khaki Border)
+
+Typography & Text Colors
+Primary Heading & Body Text: #1B2118 (Rifle Green-Black)
+
+Secondary / Muted Text: #52594E (Muted Olive Grey)
+
+Accent & Interactive Colors
+Primary Button / Brand Accent: #3F4A36 (Deep Olive Drab — pair with #FFFFFF text)
+
+Primary Button Hover State: #2E3627 (Dark Olive)
+
+Secondary / Regimental Accent: #B91C1C (Crimson Red — echoes the crests)
+
+Ceremonial Gold Accent: #D4AF37 or #EAB308 (For thin divider bars or icons)
+
+Badge Background: #E4E8DF (Sage Tint)
+
+Badge Text: #2E3627 (Dark Olive)

@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: efams_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-efams_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-efams_dev_password_2026}
+      POSTGRES_DB: ${POSTGRES_DB:-efams_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - efams_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-efams_user} -d $${POSTGRES_DB:-efams_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: efams_backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-efams_user}:${POSTGRES_PASSWORD:-efams_dev_password_2026}@postgres:5432/${POSTGRES_DB:-efams_db}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-replace-with-256bit-secret-in-production}
+      CORS_ORIGINS: http://localhost:5173,http://localhost:8080
+      INITIAL_SUPERADMIN_USERNAME: ${INITIAL_SUPERADMIN_USERNAME:-superadmin}
+      INITIAL_SUPERADMIN_PASSWORD: ${INITIAL_SUPERADMIN_PASSWORD:-SuperAdmin@2026!}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: efams_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+volumes:
+  efams_pgdata:

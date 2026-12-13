@@ -1,0 +1,528 @@
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, CheckSquare, Eye, Search, UserCheck } from 'lucide-react';
+import { apiRequest, ApiError } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
+import { DynamicFormRenderer } from '../../components/forms/DynamicFormRenderer';
+import {
+  KpiCard,
+  Modal,
+  PageHeader,
+  ProgressBar,
+  StatusBadge,
+  formatDate,
+  formatDateTime,
+} from '../../components/ui/SharedComponents';
+
+export const DistributionDetailPage: React.FC = () => {
+  const { distributionId } = useParams<{ distributionId: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
+  const navigate = useNavigate();
+
+  const [detail, setDetail] = useState<any | null>(null);
+  const [users, setUsers] = useState<any[]>([]);
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || '');
+  const [userFilter, setUserFilter] = useState('');
+  const [searchItem, setSearchItem] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  // Bulk Reassignment Modal
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkMode, setBulkMode] = useState<'selected' | 'range'>('selected');
+  const [targetUserId, setTargetUserId] = useState('');
+  const [rangeStart, setRangeStart] = useState(1);
+  const [rangeEnd, setRangeEnd] = useState(10);
+
+  // View Submitted Response Modal
+  const [submissionView, setSubmissionView] = useState<any | null>(null);
+
+  const loadDetail = async () => {
+    if (!distributionId) return;
+    const qs = new URLSearchParams();
+    if (statusFilter) qs.set('item_status', statusFilter);
+    if (userFilter) qs.set('assigned_user_id', userFilter);
+    if (searchItem) qs.set('search_item', searchItem);
+    const data = await apiRequest(`/distributions/${distributionId}?${qs.toString()}`);
+    setDetail(data);
+    setSelectedIds([]);
+  };
+
+  useEffect(() => {
+    loadDetail();
+  }, [distributionId, statusFilter, userFilter]);
+
+  useEffect(() => {
+    if (isAdmin) {
+      apiRequest<{ items: any[] }>('/users')
+        .then((r) => {
+          const active = r.items.filter((u) => u.is_active);
+          setUsers(active);
+          if (active[0]) setTargetUserId(active[0].id);
+        })
+        .catch(() => null);
+    }
+  }, [isAdmin]);
+
+  const toggleItemSelection = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const selectAllUnsubmittedVisible = () => {
+    if (!detail) return;
+    const eligible = detail.items
+      .filter((i: any) => i.form_status !== 'SUBMITTED')
+      .map((i: any) => i.equipment_item_id);
+    if (selectedIds.length === eligible.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(eligible);
+    }
+  };
+
+  const handleBulkAssign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!distributionId || !targetUserId) return;
+    try {
+      const payload =
+        bulkMode === 'selected'
+          ? { user_id: targetUserId, equipment_item_ids: selectedIds }
+          : { user_id: targetUserId, start_sequence: rangeStart, end_sequence: rangeEnd };
+
+      await apiRequest(`/distributions/${distributionId}/bulk-assign`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      setBulkOpen(false);
+      loadDetail();
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Bulk assignment failed.');
+    }
+  };
+
+  const handleActivateOrCancel = async (nextStatus: 'ACTIVE' | 'CANCELLED') => {
+    if (!distributionId) return;
+    try {
+      await apiRequest(`/distributions/${distributionId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      loadDetail();
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Unable to update distribution status.');
+    }
+  };
+
+  const inspectSubmission = async (formId: string) => {
+    const rec = await apiRequest(`/submissions/${formId}`);
+    setSubmissionView(rec);
+  };
+
+  if (!detail) {
+    return <div className="card-surface p-8 text-center text-sm text-muted">Loading distribution...</div>;
+  }
+
+  return (
+    <div>
+      <div className="mb-3">
+        <button
+          onClick={() =>
+            navigate(isAdmin ? '/admin/distributions' : '/super-admin/distributions')
+          }
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-ink"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Back to Distributions
+        </button>
+      </div>
+
+      <PageHeader
+        breadcrumb={`${detail.reference_code} • ${detail.equipment_category_name}`}
+        title={detail.distribution_name}
+        description={`Equipment: ${detail.equipment_name} • Locked to ${detail.template_name} (v${detail.template_version_number}) • Distributed ${formatDate(detail.distribution_date)}`}
+        actions={
+          <>
+            <StatusBadge status={detail.status} />
+            {isAdmin && detail.status === 'DRAFT' && (
+              <button
+                onClick={() => handleActivateOrCancel('ACTIVE')}
+                className="btn-primary"
+              >
+                Activate Distribution
+              </button>
+            )}
+            {isAdmin && detail.status !== 'CANCELLED' && detail.status !== 'COMPLETED' && (
+              <button
+                onClick={() => {
+                  setBulkMode(selectedIds.length > 0 ? 'selected' : 'range');
+                  setRangeEnd(detail.total_quantity);
+                  setBulkOpen(true);
+                }}
+                className="btn-secondary"
+              >
+                <UserCheck className="w-4 h-4" />
+                Bulk / Range Assign
+              </button>
+            )}
+          </>
+        }
+      />
+
+      {/* Distribution KPIs — Click Pending to filter outstanding items (PRD §8.6) */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
+        <KpiCard
+          label="Total Equipment Units"
+          value={detail.total_quantity}
+          subtext={`${detail.total_generated_forms} Individual Forms`}
+          onClick={() => {
+            setStatusFilter('');
+            setSearchParams({});
+          }}
+        />
+        <KpiCard
+          label="Submitted Forms"
+          value={detail.submitted_forms}
+          subtext="Locked & Verified"
+          onClick={() => {
+            setStatusFilter('SUBMITTED');
+            setSearchParams({ status: 'SUBMITTED' });
+          }}
+        />
+        <KpiCard
+          label="Outstanding / Pending"
+          value={detail.pending_forms}
+          subtext="Click to filter pending items"
+          accent="crimson"
+          onClick={() => {
+            setStatusFilter('OUTSTANDING');
+            setSearchParams({ status: 'OUTSTANDING' });
+          }}
+        />
+        <KpiCard
+          label="In Progress Drafts"
+          value={detail.in_progress_forms}
+          accent="gold"
+          onClick={() => {
+            setStatusFilter('IN_PROGRESS');
+            setSearchParams({ status: 'IN_PROGRESS' });
+          }}
+        />
+        <div className="card-surface p-4 flex flex-col justify-between">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+            Completion Rate
+          </p>
+          <p className="text-2xl font-bold text-ink mt-1">{detail.completion_percentage}%</p>
+          <ProgressBar percentage={detail.completion_percentage} showLabel={false} />
+        </div>
+      </div>
+
+      {/* User Allocation Summary Chips */}
+      <div className="card-surface p-4 mb-5">
+        <p className="text-xs font-bold uppercase tracking-wider text-muted mb-2.5">
+          Assigned User Progress Breakdown
+        </p>
+        <div className="flex flex-wrap gap-2.5">
+          {detail.user_allocations.map((ua: any) => (
+            <button
+              key={ua.user_id || 'unassigned'}
+              onClick={() => setUserFilter(userFilter === ua.user_id ? '' : ua.user_id || '')}
+              className={`px-3 py-2 rounded border text-left text-xs transition-colors ${
+                userFilter && userFilter === ua.user_id
+                  ? 'bg-sage-bg border-olive text-sage-text'
+                  : 'bg-subtle border-khakiborder text-ink hover:bg-chrome'
+              }`}
+            >
+              <p className="font-bold">{ua.full_name}</p>
+              <p className="text-muted mt-0.5">
+                {ua.submitted}/{ua.total} Submitted • {ua.pending} Pending
+              </p>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Item Filter Bar */}
+      <div className="card-surface p-4 mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 flex-1">
+          <div className="relative flex-1 min-w-[220px] max-w-sm">
+            <Search className="w-4 h-4 text-muted absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={searchItem}
+              onChange={(e) => setSearchItem(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && loadDetail()}
+              placeholder="Search identifier or form ref..."
+              className="input-field pl-9"
+            />
+          </div>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="input-field w-48"
+          >
+            <option value="">All Item Statuses</option>
+            <option value="OUTSTANDING">All Outstanding (Pending + Draft)</option>
+            <option value="PENDING">PENDING</option>
+            <option value="IN_PROGRESS">IN PROGRESS</option>
+            <option value="SUBMITTED">SUBMITTED</option>
+          </select>
+
+          {statusFilter && (
+            <button
+              onClick={() => {
+                setStatusFilter('');
+                setUserFilter('');
+                setSearchParams({});
+              }}
+              className="text-xs font-semibold text-crimson underline"
+            >
+              Clear Filter
+            </button>
+          )}
+        </div>
+
+        {isAdmin && selectedIds.length > 0 && (
+          <button
+            onClick={() => {
+              setBulkMode('selected');
+              setBulkOpen(true);
+            }}
+            className="btn-primary py-1.5 text-xs"
+          >
+            <CheckSquare className="w-3.5 h-3.5" />
+            Reassign {selectedIds.length} Selected Unit(s)
+          </button>
+        )}
+      </div>
+
+      {/* Individual Equipment Feedback Forms Table */}
+      <div className="card-surface overflow-x-auto">
+        <table className="w-full text-left border-collapse min-w-[880px]">
+          <thead>
+            <tr className="bg-chrome border-b border-khakiborder text-xs font-bold uppercase tracking-wider text-ink">
+              {isAdmin && (
+                <th className="py-3 px-3 w-10">
+                  <input
+                    type="checkbox"
+                    onChange={selectAllUnsubmittedVisible}
+                    checked={
+                      selectedIds.length > 0 &&
+                      selectedIds.length ===
+                        detail.items.filter((i: any) => i.form_status !== 'SUBMITTED').length
+                    }
+                    className="accent-olive"
+                  />
+                </th>
+              )}
+              <th className="py-3 px-4">#</th>
+              <th className="py-3 px-4">Equipment Identifier</th>
+              <th className="py-3 px-4">Form ID</th>
+              <th className="py-3 px-4">Assigned User</th>
+              <th className="py-3 px-4">Form Status</th>
+              <th className="py-3 px-4">Submitted Date</th>
+              <th className="py-3 px-4 text-right">Response</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-khakiborder text-sm">
+            {detail.items.map((item: any) => {
+              const isSubmitted = item.form_status === 'SUBMITTED';
+              return (
+                <tr key={item.equipment_item_id} className="hover:bg-subtle/40">
+                  {isAdmin && (
+                    <td className="py-2.5 px-3">
+                      <input
+                        type="checkbox"
+                        disabled={isSubmitted}
+                        checked={selectedIds.includes(item.equipment_item_id)}
+                        onChange={() => toggleItemSelection(item.equipment_item_id)}
+                        className="accent-olive disabled:opacity-30"
+                      />
+                    </td>
+                  )}
+                  <td className="py-2.5 px-4 font-mono text-xs text-muted">
+                    {item.item_sequence}
+                  </td>
+                  <td className="py-2.5 px-4 font-mono font-bold text-ink">
+                    {item.equipment_identifier}
+                    {item.serial_number && (
+                      <span className="block text-[11px] font-normal text-muted">
+                        S/N: {item.serial_number}
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-2.5 px-4 font-mono text-xs text-muted">
+                    {item.form_reference}
+                  </td>
+                  <td className="py-2.5 px-4">
+                    {item.assigned_user_name ? (
+                      <div>
+                        <p className="font-semibold text-ink">{item.assigned_user_name}</p>
+                        <p className="text-xs text-muted">@{item.assigned_username}</p>
+                      </div>
+                    ) : (
+                      <span className="text-xs font-semibold text-crimson">Unassigned</span>
+                    )}
+                  </td>
+                  <td className="py-2.5 px-4">
+                    <StatusBadge status={item.form_status} />
+                  </td>
+                  <td className="py-2.5 px-4 text-xs text-muted">
+                    {formatDateTime(item.submitted_at)}
+                  </td>
+                  <td className="py-2.5 px-4 text-right">
+                    {isSubmitted ? (
+                      <button
+                        onClick={() => inspectSubmission(item.feedback_form_id)}
+                        className="btn-secondary py-1 px-2.5 text-xs"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        View Feedback
+                      </button>
+                    ) : (
+                      <span className="text-xs text-muted">Awaiting User</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Bulk / Range Assignment Modal */}
+      <Modal
+        open={bulkOpen}
+        onClose={() => setBulkOpen(false)}
+        title="Assign / Reassign Equipment Units to User"
+        subtitle="Only unsubmitted equipment forms will be reassigned; locked submissions are untouched."
+        maxWidth="max-w-lg"
+      >
+        <form onSubmit={handleBulkAssign} className="space-y-4">
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setBulkMode('range')}
+              className={`flex-1 py-2 rounded text-xs font-bold border ${
+                bulkMode === 'range'
+                  ? 'bg-olive text-white border-olive'
+                  : 'bg-subtle text-ink border-khakiborder'
+              }`}
+            >
+              By Sequence Range (1..{detail.total_quantity})
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.length === 0}
+              onClick={() => setBulkMode('selected')}
+              className={`flex-1 py-2 rounded text-xs font-bold border disabled:opacity-40 ${
+                bulkMode === 'selected'
+                  ? 'bg-olive text-white border-olive'
+                  : 'bg-subtle text-ink border-khakiborder'
+              }`}
+            >
+              Selected Checkboxes ({selectedIds.length})
+            </button>
+          </div>
+
+          {bulkMode === 'range' && (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="label-text">Start Sequence #</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={detail.total_quantity}
+                  value={rangeStart}
+                  onChange={(e) => setRangeStart(Number(e.target.value))}
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label className="label-text">End Sequence #</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={detail.total_quantity}
+                  value={rangeEnd}
+                  onChange={(e) => setRangeEnd(Number(e.target.value))}
+                  className="input-field"
+                />
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="label-text">Assign To Formation User *</label>
+            <select
+              required
+              value={targetUserId}
+              onChange={(e) => setTargetUserId(e.target.value)}
+              className="input-field"
+            >
+              <option value="">Select active user...</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.full_name} (@{u.username})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setBulkOpen(false)} className="btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" className="btn-primary">
+              Apply Assignment
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Submission Detail Viewer Modal */}
+      <Modal
+        open={Boolean(submissionView)}
+        onClose={() => setSubmissionView(null)}
+        title={`Submitted Assessment — ${submissionView?.equipment?.equipment_identifier || ''}`}
+        subtitle={`Submission Ref: ${
+          submissionView?.submission?.submission_reference || ''
+        } • Submitted ${formatDateTime(submissionView?.submission?.submitted_at)}`}
+        maxWidth="max-w-4xl"
+      >
+        {submissionView && submissionView.submission && (
+          <div className="space-y-4">
+            <div className="p-3 rounded bg-subtle border border-khakiborder text-xs grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div>
+                <span className="text-muted font-semibold">Equipment:</span>{' '}
+                <span className="font-bold text-ink">
+                  {submissionView.equipment.equipment_name}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted font-semibold">Submitted By:</span>{' '}
+                <span className="font-bold text-ink">
+                  {submissionView.assigned_user?.full_name}
+                </span>
+              </div>
+              <div className="truncate">
+                <span className="text-muted font-semibold">SHA-256 Seal:</span>{' '}
+                <code className="text-ink">
+                  {submissionView.submission.integrity_checksum.slice(0, 18)}...
+                </code>
+              </div>
+            </div>
+            <DynamicFormRenderer
+              schema={submissionView.template_version.schema_json}
+              value={submissionView.submission.response_json.sections}
+              readOnly
+            />
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+};

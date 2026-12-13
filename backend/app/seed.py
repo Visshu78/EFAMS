@@ -1,0 +1,359 @@
+from datetime import date, timedelta
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.deps import PrincipalContext
+from app.core.security import hash_password
+from app.models.entities import FormTemplate, User, UserRole
+from app.schemas.api_schemas import (
+    AllocationRuleInput,
+    CreateAccountRequest,
+    CreateCategoryRequest,
+    CreateDistributionRequest,
+    CreateTemplateRequest,
+)
+from app.services import (
+    distribution_service,
+    equipment_service,
+    form_builder_service,
+    submission_service,
+    user_service,
+)
+
+settings = get_settings()
+
+
+def initialize_database_seed(db: Session, include_demo_override: bool | None = None) -> None:
+    # 1. Ensure initial Super Admin exists
+    super_admin = db.scalar(select(User).where(User.role == UserRole.SUPER_ADMIN.value))
+    if not super_admin:
+        super_admin = User(
+            username=settings.INITIAL_SUPERADMIN_USERNAME,
+            full_name=settings.INITIAL_SUPERADMIN_FULLNAME,
+            email="superadmin@efams.army.mil",
+            unit_designation="HQ Central Command - Systems Directorate",
+            password_hash=hash_password(settings.INITIAL_SUPERADMIN_PASSWORD),
+            role=UserRole.SUPER_ADMIN.value,
+            is_active=True,
+        )
+        db.add(super_admin)
+        db.commit()
+        db.refresh(super_admin)
+
+    sa_principal = PrincipalContext(
+        user_id=super_admin.id,
+        username=super_admin.username,
+        full_name=super_admin.full_name,
+        role=UserRole.SUPER_ADMIN,
+        admin_scope_id=None,
+        session_id="seed-session",
+    )
+
+    # 2. Ensure default 7-section FD FMN Form Template v1 exists
+    tmpl = db.scalar(select(FormTemplate))
+    if not tmpl:
+        tmpl = form_builder_service.create_template(
+            db,
+            sa_principal,
+            CreateTemplateRequest(
+                name="Standard FD FMN Equipment Exploitation & Assessment Form",
+                description="Official 7-section field formation equipment evaluation & CO/CSO recommendation template.",
+            ),
+        )
+        form_builder_service.publish_template_version(
+            db,
+            sa_principal,
+            tmpl.id,
+            change_notes="Initial Version 1 — Baseline 7-Section CCOR & CO/CSO Assessment Schema",
+        )
+
+    should_seed_demo = settings.SEED_DEMO_DATA if include_demo_override is None else include_demo_override
+    existing_admin = db.scalar(select(User).where(User.role == UserRole.ADMIN.value))
+    if not should_seed_demo or existing_admin is not None:
+        return
+
+    # 3. Seed realistic multi-admin operational data (all stored as genuine DB records)
+    admin_a = user_service.create_admin_account(
+        db,
+        sa_principal,
+        CreateAccountRequest(
+            username="admin_signals",
+            full_name="Col R.S. Rathore (Signals)",
+            email="signals.admin@efams.army.mil",
+            contact_info="ASCON 44210",
+            unit_designation="Central Command Signals Regiment",
+            password="Admin@2026!",
+        ),
+    )
+    admin_b = user_service.create_admin_account(
+        db,
+        sa_principal,
+        CreateAccountRequest(
+            username="admin_infantry",
+            full_name="Col V.K. Kulkarni (Infantry Eqpt)",
+            email="infantry.admin@efams.army.mil",
+            contact_info="ASCON 44890",
+            unit_designation="Infantry Trials & Assessment Wing",
+            password="Admin@2026!",
+        ),
+    )
+
+    adm_a_ctx = PrincipalContext(
+        user_id=admin_a.id,
+        username=admin_a.username,
+        full_name=admin_a.full_name,
+        role=UserRole.ADMIN,
+        admin_scope_id=admin_a.id,
+        session_id="seed-a",
+    )
+    adm_b_ctx = PrincipalContext(
+        user_id=admin_b.id,
+        username=admin_b.username,
+        full_name=admin_b.full_name,
+        role=UserRole.ADMIN,
+        admin_scope_id=admin_b.id,
+        session_id="seed-b",
+    )
+
+    # Categories for Admin A (Signals)
+    cat_comm = equipment_service.create_category(
+        db,
+        adm_a_ctx,
+        CreateCategoryRequest(
+            name="Communication Equipment",
+            description="Software Defined Radios, tactical relays, encryption terminals.",
+        ),
+    )
+    cat_surv = equipment_service.create_category(
+        db,
+        adm_a_ctx,
+        CreateCategoryRequest(
+            name="Surveillance & EW Equipment",
+            description="Battlefield surveillance radars, spectrum monitors, and tactical UAV links.",
+        ),
+    )
+
+    # Categories for Admin B (Infantry)
+    cat_optics = equipment_service.create_category(
+        db,
+        adm_b_ctx,
+        CreateCategoryRequest(
+            name="Electro-Optics & Night Sight Equipment",
+            description="Thermal weapon sights, passive night vision binoculars, laser rangefinders.",
+        ),
+    )
+
+    # Users under Admin A
+    user_a1 = user_service.create_user_account(
+        db,
+        adm_a_ctx,
+        CreateAccountRequest(
+            username="user_sig1",
+            full_name="Maj A. Sharma",
+            email="maj.sharma@efams.army.mil",
+            unit_designation="14 Corps Signal Detachment",
+            password="User@2026!",
+        ),
+    )
+    user_a2 = user_service.create_user_account(
+        db,
+        adm_a_ctx,
+        CreateAccountRequest(
+            username="user_sig2",
+            full_name="Capt P. Nair",
+            email="capt.nair@efams.army.mil",
+            unit_designation="6 Mountain Div Signal Regt",
+            password="User@2026!",
+        ),
+    )
+
+    # Users under Admin B
+    user_b1 = user_service.create_user_account(
+        db,
+        adm_b_ctx,
+        CreateAccountRequest(
+            username="user_inf1",
+            full_name="Maj D. Chauhan",
+            email="maj.chauhan@efams.army.mil",
+            unit_designation="9 Para / Trials Cell",
+            password="User@2026!",
+        ),
+    )
+
+    today = date.today()
+
+    # Distributions for Admin A
+    dist_sdr = distribution_service.create_distribution(
+        db,
+        adm_a_ctx,
+        CreateDistributionRequest(
+            distribution_name="Q3 Tactical VHF/UHF SDR Field Exploitation",
+            equipment_name="Manpack Tactical SDR Mk-II",
+            equipment_category_id=cat_comm.id,
+            equipment_description="Dual-band frequency-hopping encrypted tactical transceiver with GNSS.",
+            total_quantity=12,
+            template_id=tmpl.id,
+            identifier_prefix="SDR-MK2",
+            distribution_date=today - timedelta(days=24),
+            remarks="Priority exploitation in mountainous & semi-arid sectors.",
+            allocations=[
+                AllocationRuleInput(user_id=user_a1.id, start_sequence=1, end_sequence=7),
+                AllocationRuleInput(user_id=user_a2.id, start_sequence=8, end_sequence=12),
+            ],
+        ),
+    )
+
+    dist_bfsr = distribution_service.create_distribution(
+        db,
+        adm_a_ctx,
+        CreateDistributionRequest(
+            distribution_name="Short-Range BFSR Border Sector Induction",
+            equipment_name="Battlefield Surveillance Radar SR-X",
+            equipment_category_id=cat_surv.id,
+            equipment_description="Man-portable Doppler surveillance radar for forward observation posts.",
+            total_quantity=6,
+            template_id=tmpl.id,
+            identifier_prefix="BFSR-SRX",
+            distribution_date=today - timedelta(days=10),
+            allocations=[
+                AllocationRuleInput(user_id=user_a1.id, start_sequence=1, end_sequence=3),
+                AllocationRuleInput(user_id=user_a2.id, start_sequence=4, end_sequence=6),
+            ],
+        ),
+    )
+
+    # Distribution for Admin B
+    dist_ti = distribution_service.create_distribution(
+        db,
+        adm_b_ctx,
+        CreateDistributionRequest(
+            distribution_name="Uncooled Thermal Weapon Sight Batch-IV",
+            equipment_name="TI Weapon Sight TWS-640",
+            equipment_category_id=cat_optics.id,
+            equipment_description="Lightweight uncooled thermal sight for assault rifles and LMG.",
+            total_quantity=8,
+            template_id=tmpl.id,
+            identifier_prefix="TWS640",
+            distribution_date=today - timedelta(days=16),
+            default_user_id=user_b1.id,
+        ),
+    )
+
+    # Submit sample genuine evaluations so dashboards/analytics have real submitted & pending records
+    sample_response = {
+        "sections": {
+            "basic_details": {
+                "receipt_month_year": today.strftime("%Y-%m"),
+                "eqpt_qty_exploited": 6,
+                "terrain_climate_conditions": "High Altitude / Extreme Cold",
+            },
+            "present_serviceability": {
+                "text": "Unit fully serviceable after 320 hours of continuous field operation at 14,000 ft. Zero transceiver lockups; antenna coupler boot shows minor wear."
+            },
+            "ccor_comparison_matrix": {
+                "cells": {
+                    "ccor_range_accuracy": {
+                        "col_existing_eqpt": "12 km LOS voice",
+                        "col_new_eqpt": "21 km LOS voice + data",
+                        "col_remarks": "Exceeds CCOR threshold",
+                    },
+                    "ccor_mobility_weight": {
+                        "col_existing_eqpt": "7.8 kg with battery",
+                        "col_new_eqpt": "4.9 kg with Li-Ion pack",
+                        "col_remarks": "Significant load reduction for patrols",
+                    },
+                    "ccor_power_endurance": {
+                        "col_existing_eqpt": "8 hrs duty cycle",
+                        "col_new_eqpt": "16.5 hrs at -15C",
+                        "col_remarks": "Cold-weather endurance verified",
+                    },
+                    "ccor_ruggedness": {
+                        "col_existing_eqpt": "IP65 splash resistant",
+                        "col_new_eqpt": "IP67 submersible / MIL-STD-810H",
+                        "col_remarks": "Passed snow & dust ingress checks",
+                    },
+                }
+            },
+            "major_advantages": {
+                "text": "Fast ECCM frequency hopping synchronization under jamming; 37% lighter manpack footprint; intuitive backlit keypad usable with tactical gloves."
+            },
+            "major_disadvantages": {
+                "text": "Battery release latch requires high thumb pressure in sub-zero temperatures; handset audio connector cap tether is thin."
+            },
+            "improvement_recommendations": {
+                "cells": {
+                    "imp_hardware": {
+                        "col_deficiency": "Stiff battery latch below -10C",
+                        "col_proposed_mod": "Provide enlarged knurled steel cam latch",
+                        "col_priority": "High",
+                    },
+                    "imp_interface": {
+                        "col_deficiency": "Menu contrast under direct snow glare",
+                        "col_proposed_mod": "Add high-contrast amber daylight profile",
+                        "col_priority": "Moderate",
+                    },
+                    "imp_sustainment": {
+                        "col_deficiency": "Field charger charges 2 packs at once",
+                        "col_proposed_mod": "Supply 6-bay ruggedized squad charger",
+                        "col_priority": "High",
+                    },
+                }
+            },
+            "co_cso_recommendations": {
+                "ratings": {
+                    "eval_op_effectiveness": 5,
+                    "eval_reliability": 4,
+                    "eval_ease_maintenance": 4,
+                    "eval_overall_perf": 5,
+                }
+            },
+        }
+    }
+
+    u_a1_ctx = PrincipalContext(
+        user_id=user_a1.id,
+        username=user_a1.username,
+        full_name=user_a1.full_name,
+        role=UserRole.USER,
+        admin_scope_id=admin_a.id,
+        session_id="seed-ua1",
+    )
+    u_a2_ctx = PrincipalContext(
+        user_id=user_a2.id,
+        username=user_a2.username,
+        full_name=user_a2.full_name,
+        role=UserRole.USER,
+        admin_scope_id=admin_a.id,
+        session_id="seed-ua2",
+    )
+    u_b1_ctx = PrincipalContext(
+        user_id=user_b1.id,
+        username=user_b1.username,
+        full_name=user_b1.full_name,
+        role=UserRole.USER,
+        admin_scope_id=admin_b.id,
+        session_id="seed-ub1",
+    )
+
+    # Submit 4 of Maj Sharma's SDR forms + save 1 as draft
+    for item in dist_sdr["items"][:4]:
+        submission_service.submit_final_feedback(
+            db, u_a1_ctx, item["feedback_form_id"], sample_response, confirm_final_lock=True
+        )
+    submission_service.save_feedback_draft(db, u_a1_ctx, dist_sdr["items"][4]["feedback_form_id"], sample_response)
+
+    # Submit 2 of Capt Nair's SDR forms + 1 BFSR form
+    for item in dist_sdr["items"][7:9]:
+        submission_service.submit_final_feedback(
+            db, u_a2_ctx, item["feedback_form_id"], sample_response, confirm_final_lock=True
+        )
+    submission_service.submit_final_feedback(
+        db, u_a2_ctx, dist_bfsr["items"][3]["feedback_form_id"], sample_response, confirm_final_lock=True
+    )
+
+    # Submit 5 of Maj Chauhan's TWS forms under Admin B
+    for item in dist_ti["items"][:5]:
+        submission_service.submit_final_feedback(
+            db, u_b1_ctx, item["feedback_form_id"], sample_response, confirm_final_lock=True
+        )

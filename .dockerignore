@@ -1,0 +1,11 @@
+.git
+.venv
+backend/.venv
+backend/__pycache__
+backend/**/__pycache__
+backend/.pytest_cache
+backend/efams_local.db
+backend/test_rtx4050_ai.py
+frontend/node_modules
+frontend/dist
+*.log

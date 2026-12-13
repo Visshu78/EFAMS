@@ -1,0 +1,1414 @@
+# PRODUCT REQUIREMENTS DOCUMENT (PRD)
+## Equipment Feedback & Assessment Management System
+
+**Version:** 1.0  
+**Document Type:** Product Requirements Document  
+**Project Status:** Initial Development  
+**Priority:** MVP Development
+
+---
+
+# 1. PRODUCT OVERVIEW
+
+## 1.1 Product Description
+
+The Equipment Feedback & Assessment Management System is a centralised, role-based web application designed to manage equipment feedback collection, distribution, assessment, and reporting.
+
+The system will allow a Super Admin to configure dynamic feedback form templates and manage multiple Admin accounts. Admins will independently manage equipment classifications, create users, distribute feedback forms based on equipment quantities, and monitor submission progress.
+
+Users will access their assigned forms through individual accounts, complete equipment feedback forms, review their responses, and submit them.
+
+The platform will also provide dedicated dashboards for each role, allowing stakeholders to monitor operations, analyse submission progress, and manage their respective responsibilities.
+
+## 1.2 Primary Objectives
+
+1. Digitise the existing equipment feedback collection process.
+2. Provide a configurable form builder controlled by the Super Admin.
+3. Support multiple Admins operating simultaneously and independently.
+4. Generate individual feedback forms for every equipment item distributed.
+5. Maintain proper role-based access control.
+6. Provide real-time distribution and submission tracking.
+7. Centralise feedback records and equipment classifications.
+8. Build an extensible architecture for future OCR and AI-based analysis.
+
+## 1.3 Product Scope
+
+The initial release will include:
+
+- Authentication and role management.
+- Super Admin dashboard.
+- Admin dashboard.
+- User dashboard.
+- Dynamic form builder.
+- Configurable form sections and tables.
+- Equipment classification.
+- Equipment distribution management.
+- User creation and assignment.
+- Digital feedback form submission.
+- Submission tracking and analytics.
+- Form version management.
+- Activity logging.
+
+---
+
+# 2. USER ROLES AND ACCESS CONTROL
+
+The application will have three primary user roles.
+
+## 2.1 Super Admin
+
+The Super Admin has complete administrative control over the platform.
+
+### Permissions
+
+**Dashboard and Analytics**
+- View overall platform statistics.
+- View all Admin accounts and their activities.
+- Monitor all distributions created by different Admins.
+- View all feedback submissions.
+- Monitor pending and completed forms.
+- Analyse equipment classification statistics.
+- Access system-wide reports.
+
+**Form Management**
+- Create new form templates.
+- Edit existing form templates.
+- Configure all form sections.
+- Add, remove, and reorder form fields.
+- Configure field types and validation rules.
+- Add and remove table rows and columns.
+- Configure CO/CSO recommendation parameters.
+- Publish form template versions.
+- Activate or deactivate templates.
+
+**Admin Management**
+- Create new Admin accounts.
+- Edit Admin information.
+- Activate/deactivate Admin accounts.
+- Reset Admin credentials.
+- View Admin-specific distributions and submissions.
+
+**System Management**
+- View system activity logs.
+- Monitor overall application usage.
+- Manage global configurations.
+
+## 2.2 Admin
+
+Each Admin operates independently and manages their own equipment feedback collection process.
+
+### Permissions
+
+**Dashboard**
+- View personal operational statistics.
+- Monitor their own distributions.
+- Monitor pending and completed submissions.
+- View equipment classification analytics.
+- Track user-wise submission progress.
+
+**User Management**
+- Create new User accounts.
+- Edit user information.
+- Activate/deactivate users created by them.
+- Assign equipment feedback forms to users.
+
+**Equipment Management**
+- Create major equipment classifications.
+- Edit existing classifications.
+- Categorise equipment during distribution.
+- View equipment associated with their account.
+
+**Distribution Management**
+- Create multiple distributions.
+- Select applicable form templates.
+- Specify equipment details and quantity.
+- Assign equipment items to users.
+- Track distribution-wise progress.
+- View pending and completed feedback forms.
+
+**Feedback Management**
+- View submissions belonging to their own account.
+- Filter submissions by equipment, classification, user, and distribution.
+- View individual feedback responses.
+- Export submission records.
+
+**AI Summary**
+- Future functionality.
+- Generate summaries from collected feedback.
+- Analyse major advantages, disadvantages, and improvement recommendations.
+
+### Restrictions
+
+- Admin A cannot view Admin B's users.
+- Admin A cannot view Admin B's distributions.
+- Admin A cannot view Admin B's submissions.
+- Admin A cannot modify another Admin's equipment classifications.
+- Admins cannot modify global form templates.
+
+The Super Admin retains complete visibility.
+
+## 2.3 User
+
+Users have limited access and are responsible only for filling assigned feedback forms.
+
+### Permissions
+
+- Log into their accounts.
+- View assigned feedback forms.
+- View pending and completed forms.
+- Search assigned forms.
+- Open an individual feedback form.
+- Fill all mandatory and optional fields.
+- Review completed responses before submission.
+- Submit feedback.
+
+### Restrictions
+
+- Cannot create or modify form templates.
+- Cannot create other users.
+- Cannot distribute forms.
+- Cannot access other users' submissions.
+- Cannot modify a submission after final submission.
+- Cannot access administrative dashboards.
+
+---
+
+# 3. APPLICATION NAVIGATION AND PAGE STRUCTURE
+
+The application should have a consistent navigation system with role-specific sidebar menus.
+
+## 3.1 Super Admin Navigation
+
+1. Dashboard
+2. Form Builder
+3. Form Templates
+4. Admin Management
+5. Equipment Overview
+6. Distribution Overview
+7. Feedback Submissions
+8. Analytics & Reports
+9. Activity Logs
+10. Settings
+11. Profile
+
+## 3.2 Admin Navigation
+
+1. Dashboard
+2. My Distributions
+3. Equipment Management
+4. Equipment Classification
+5. User Management
+6. Feedback Submissions
+7. Analytics & Reports
+8. Profile
+9. Settings
+
+## 3.3 User Navigation
+
+1. Dashboard
+2. My Assigned Forms
+3. Pending Forms
+4. Completed Forms
+5. Profile
+
+Navigation items must be displayed according to the authenticated user's permissions.
+
+---
+
+# 4. DASHBOARD REQUIREMENTS
+
+Dashboards are a core component of the application.
+
+Each role must have a dedicated dashboard with relevant KPIs, charts, tables, and quick actions.
+
+## 4.1 Super Admin Dashboard
+
+The Super Admin dashboard provides a complete overview of the platform.
+
+### KPI Cards
+
+- Total Admins
+- Total Users
+- Total Form Templates
+- Total Distributions
+- Total Equipment Items
+- Total Submissions
+- Pending Submissions
+- Overall Completion Percentage
+
+### Analytics and Visualisations
+
+**A. Distribution Analytics**
+- Number of distributions created over time.
+- Equipment quantity distributed.
+- Admin-wise distribution comparison.
+
+**B. Submission Analytics**
+- Submitted vs pending forms.
+- Overall submission completion rate.
+- Submission trends over time.
+
+**C. Equipment Classification**
+- Equipment quantity by major classification.
+- Classification-wise feedback collection progress.
+
+**D. Admin Performance**
+- Admin-wise distribution count.
+- Admin-wise equipment quantity.
+- Admin-wise submission completion percentage.
+
+### Data Tables
+
+**Recent Distributions**
+- Distribution ID
+- Admin Name
+- Equipment Name
+- Classification
+- Total Quantity
+- Submitted
+- Pending
+- Creation Date
+- Status
+
+**Recent Submissions**
+- Submission ID
+- Equipment Name
+- Admin Name
+- User Name
+- Submission Date
+- Status
+
+### Quick Actions
+
+- Create Admin
+- Create Form Template
+- View All Distributions
+- View All Submissions
+
+## 4.2 Admin Dashboard
+
+The Admin dashboard must show only data associated with the authenticated Admin.
+
+### KPI Cards
+
+- Total Distributions
+- Total Equipment Items Distributed
+- Total Users
+- Total Submitted Forms
+- Pending Forms
+- Completion Percentage
+
+### Analytics
+
+**A. Distribution Progress**
+- Distribution-wise completion.
+- Submitted vs pending forms.
+- Equipment quantity by classification.
+
+**B. User Performance**
+- Assigned equipment count per user.
+- Submitted forms per user.
+- Pending forms per user.
+
+**C. Classification Analytics**
+- Equipment distribution across categories.
+- Submission progress for each category.
+
+### Data Tables
+
+**My Recent Distributions**
+- Distribution ID
+- Equipment Name
+- Classification
+- Total Quantity
+- Submitted
+- Pending
+- Distribution Date
+- Status
+
+**Recent Submissions**
+- Equipment Name
+- Equipment Identifier
+- Assigned User
+- Submission Date
+- Status
+
+### Quick Actions
+
+- Create User
+- Create Distribution
+- Manage Equipment Categories
+- View Submissions
+
+## 4.3 User Dashboard
+
+The User dashboard must be simple and focused on completing assigned tasks.
+
+### KPI Cards
+
+- Total Assigned Forms
+- Pending Forms
+- Completed Forms
+
+### Main Sections
+
+**Pending Feedback Forms**
+- Equipment Name
+- Equipment Identifier
+- Distribution Reference
+- Assigned Date
+- Action: Fill Form
+
+**Completed Feedback Forms**
+- Equipment Name
+- Equipment Identifier
+- Submission Date
+- Status: Submitted
+
+### Additional Features
+
+- Search by equipment name or identifier.
+- Filter by pending/completed status.
+- Sort by assignment date.
+- Clearly distinguish pending and completed forms.
+- Display a progress indicator.
+
+---
+
+# 5. DYNAMIC FORM BUILDER
+
+The Form Builder is one of the most important modules.
+
+Only the Super Admin can create and modify global form templates.
+
+The form must not be hardcoded. Its structure should be generated dynamically from the database configuration.
+
+## 5.1 Form Template Management
+
+The Super Admin should be able to:
+
+- Create a new form template.
+- Give the template a name and description.
+- Edit an existing template.
+- Configure form sections.
+- Add/remove fields.
+- Rename sections.
+- Reorder sections.
+- Configure mandatory and optional fields.
+- Preview the form.
+- Publish the template.
+- Maintain template versions.
+
+## 5.2 Form Structure
+
+The initial form will contain seven sections.
+
+### Section 1: Basic Details
+
+All fields in this section must be configurable.
+
+Initial fields:
+
+1. Months and year of receipt at FD FMN.
+2. No. (QTY) of Eqpt Expl.
+3. Trn and climate conditions of Expl.
+
+Super Admin capabilities:
+
+- Add fields.
+- Remove fields.
+- Rename fields.
+- Change field labels.
+- Configure field types.
+- Mark fields as mandatory or optional.
+- Configure dropdown options.
+- Reorder fields.
+
+Supported field types should include:
+
+- Short Text
+- Long Text
+- Number
+- Date
+- Month/Year
+- Dropdown
+- Radio Buttons
+
+### Section 2: Present Serviceability State
+
+A text-based feedback section.
+
+- Long-text input.
+- Mandatory/optional configuration.
+- Configurable section title.
+
+### Section 3: Comparison Matrix w.r.t. CCOR
+
+A fully configurable table.
+
+Super Admin capabilities:
+
+- Add rows.
+- Remove rows.
+- Add columns.
+- Remove columns.
+- Rename column headers.
+- Rename row labels.
+- Reorder rows and columns.
+- Configure cell input types.
+- Mark table fields as mandatory or optional.
+
+The table must support dynamic rendering.
+
+Example structure:
+
+| Comparison Parameter | Existing Equipment | New Equipment | Remarks |
+|---|---|---|---|
+| Parameter 1 | Input | Input | Input |
+| Parameter 2 | Input | Input | Input |
+| Parameter 3 | Input | Input | Input |
+
+The above is illustrative. Actual rows and columns will be configured by the Super Admin.
+
+### Section 4: Major Advantages
+
+- Long-text feedback.
+- Users can describe major advantages.
+- Configurable section title.
+- Mandatory/optional configuration.
+
+### Section 5: Major Disadvantages
+
+- Long-text feedback.
+- Users can describe major disadvantages.
+- Configurable section title.
+- Mandatory/optional configuration.
+
+### Section 6: Recommendations for Improvement in Equipment
+
+A fully configurable table.
+
+Super Admin capabilities:
+
+- Add/remove rows.
+- Add/remove columns.
+- Configure headers.
+- Reorder rows and columns.
+- Configure cell input types.
+- Set mandatory fields.
+
+The table structure should be independent of Section 3.
+
+### Section 7: Recommendations of CO/CSO
+
+This section will contain configurable evaluation parameters.
+
+Super Admin capabilities:
+
+- Add evaluation points.
+- Remove evaluation points.
+- Rename evaluation points.
+- Reorder evaluation points.
+- Mark evaluation points as mandatory or optional.
+
+Each evaluation point must have a rating from 1 to 5.
+
+Rating scale:
+
+- 1 – Lowest
+- 2 – Low
+- 3 – Moderate
+- 4 – High
+- 5 – Highest
+
+Example:
+
+| Evaluation Parameter | Rating |
+|---|---|
+| Operational Effectiveness | 4/5 |
+| Reliability | 5/5 |
+| Ease of Maintenance | 3/5 |
+| Overall Performance | 4/5 |
+
+Ratings must be validated to ensure values remain between 1 and 5.
+
+## 5.3 Form Preview
+
+Before publishing, the Super Admin must be able to preview the entire form as it will appear to users.
+
+The preview must accurately represent:
+
+- Basic details.
+- Text fields.
+- Dynamic tables.
+- Rating parameters.
+- Mandatory field indicators.
+- Section ordering.
+
+## 5.4 Form Versioning
+
+Form templates must support versioning.
+
+Rules:
+
+1. Every published template has a version number.
+2. When the Super Admin modifies and republishes a template, a new version is created.
+3. Future distributions use the latest published version.
+4. Existing distributions retain their original template version.
+5. Historical submissions must always remain associated with the template version used when they were created.
+6. Draft/unpublished template changes must not affect existing distributions.
+
+---
+
+# 6. EQUIPMENT CLASSIFICATION MODULE
+
+Admins must be able to categorise equipment into major classes.
+
+### Features
+
+- Create equipment categories.
+- Edit category names.
+- View existing categories.
+- Activate/deactivate categories.
+- Assign a category to equipment during distribution.
+- Filter equipment by category.
+
+Examples of possible classifications:
+
+- Electronics Equipment
+- Communication Equipment
+- Mechanical Equipment
+- Surveillance Equipment
+
+These are illustrative examples, not predefined mandatory categories.
+
+### Data Ownership
+
+- Equipment classifications are Admin-specific.
+- Admins cannot modify another Admin's categories.
+- Super Admin can view all categories.
+- Super Admin may monitor classification statistics.
+
+---
+
+# 7. USER MANAGEMENT MODULE
+
+Admins can create and manage users.
+
+### Create User
+
+Fields:
+
+- Full Name
+- Username
+- Email (if available/required)
+- Contact Information (optional)
+- Account Status
+- Password / Initial Credential
+
+### Features
+
+- Create User.
+- Edit User.
+- Activate/deactivate User.
+- Reset credentials.
+- View assigned equipment.
+- View submission progress.
+
+### Ownership Rules
+
+Every Admin-created user must be associated with the Admin who created them.
+
+An Admin cannot access or manage users created by another Admin.
+
+Users should have unique login credentials.
+
+---
+
+# 8. DISTRIBUTION MANAGEMENT MODULE
+
+This module manages the distribution of equipment feedback forms.
+
+It must support multiple Admins creating multiple distributions simultaneously.
+
+## 8.1 Create Distribution
+
+The Admin must be able to:
+
+1. Select an equipment classification.
+2. Enter/select the equipment name.
+3. Enter the equipment details.
+4. Specify the total equipment quantity.
+5. Select the published form template.
+6. Assign equipment items to users.
+7. Review the distribution.
+8. Confirm and create the distribution.
+
+Suggested fields:
+
+- Distribution Name/Reference
+- Equipment Name
+- Equipment Classification
+- Equipment Description (optional)
+- Total Quantity
+- Form Template
+- Assigned Users
+- Distribution Date
+- Additional Remarks (optional)
+
+## 8.2 Individual Form Generation
+
+This is a critical business requirement.
+
+**Every individual equipment item must have one individual feedback form.**
+
+Example:
+
+Admin distributes 100 units of Equipment A.
+
+The system must generate 100 individual feedback records.
+
+Each record must have:
+
+- Unique feedback form ID.
+- Equipment name.
+- Equipment item identifier/serial number, where applicable.
+- Distribution ID.
+- Assigned User ID.
+- Admin ID.
+- Form template ID.
+- Form template version.
+- Submission status.
+
+The system must not generate a single collective feedback form for all 100 items.
+
+## 8.3 Multiple Distributions
+
+An Admin must be able to create multiple distributions.
+
+For example:
+
+- Distribution A: 100 units of Equipment A.
+- Distribution B: 50 units of Equipment B.
+- Distribution C: 75 units of Equipment C.
+
+Each distribution must maintain independent tracking.
+
+Multiple Admins must be able to create distributions without interfering with one another.
+
+## 8.4 Equipment-to-User Assignment
+
+Every individual equipment feedback form must be assigned to a User.
+
+The MVP should support:
+
+- Manual item-level assignment.
+- Bulk assignment of multiple equipment items to a selected User.
+- Assignment of different items to different Users.
+- Reassignment by the owning Admin before submission.
+
+The assignment interface should make it easy to allocate large quantities without assigning every item individually.
+
+A single equipment item must not be simultaneously assigned to multiple users.
+
+## 8.5 Distribution Status
+
+Each distribution should have the following statuses:
+
+- Draft
+- Active
+- In Progress
+- Completed
+- Cancelled
+
+Status should be derived from its underlying workflow and submission progress wherever possible.
+
+## 8.6 Distribution Dashboard
+
+Each distribution should have a detailed view containing:
+
+- Distribution details.
+- Equipment classification.
+- Total equipment quantity.
+- Assigned users.
+- Total generated forms.
+- Submitted forms.
+- Pending forms.
+- Completion percentage.
+- Submission records.
+
+Admin should be able to click on pending counts and identify the exact equipment items whose feedback is outstanding.
+
+---
+
+# 9. USER FEEDBACK SUBMISSION MODULE
+
+This module handles the actual feedback collection process.
+
+## 9.1 User Workflow
+
+1. User logs into the application.
+2. User opens the dashboard.
+3. User views assigned feedback forms.
+4. User selects an individual equipment item.
+5. System loads the appropriate form template version.
+6. User fills in the form.
+7. User reviews the complete form.
+8. User makes corrections if required.
+9. User confirms final submission.
+10. System saves the submission and locks it.
+
+## 9.2 Form Interface
+
+The form should:
+
+- Display all seven sections.
+- Render configurable fields dynamically.
+- Render dynamic tables.
+- Render rating controls.
+- Clearly identify mandatory fields.
+- Validate user input.
+- Provide section-wise navigation where appropriate.
+- Allow users to review their responses before final submission.
+
+## 9.3 Review Before Submission
+
+Before submitting, users must see a complete review of their entered responses.
+
+They must be able to navigate back and modify responses.
+
+## 9.4 Final Submission
+
+Once the user confirms submission:
+
+- The submission is permanently locked against user editing.
+- The submission receives a unique ID.
+- Submission date and time are recorded.
+- User ID and equipment item ID are recorded.
+- The submission becomes visible to the owning Admin and Super Admin.
+- The corresponding equipment feedback form is marked as submitted.
+
+No user-facing edit option should be available after final submission.
+
+---
+
+# 10. FEEDBACK MANAGEMENT MODULE
+
+Admins and Super Admins must be able to view submitted feedback.
+
+## 10.1 Admin View
+
+Admins can view only their own submissions.
+
+Features:
+
+- View all submitted feedback.
+- Search by equipment name.
+- Search by equipment identifier.
+- Filter by distribution.
+- Filter by classification.
+- Filter by user.
+- Filter by submission date.
+- View individual feedback.
+- Export records.
+
+## 10.2 Super Admin View
+
+The Super Admin can view submissions across the entire platform.
+
+Filters:
+
+- Admin.
+- Distribution.
+- Equipment.
+- Equipment classification.
+- User.
+- Submission date.
+- Template.
+- Status.
+
+The Super Admin must also be able to compare collection progress across Admins.
+
+## 10.3 Submission Status
+
+Individual feedback records should have the following statuses:
+
+- Pending
+- In Progress (if draft saving is enabled)
+- Submitted
+
+Submitted records are immutable through normal application workflows.
+
+---
+
+# 11. ANALYTICS AND REPORTING
+
+The application must provide useful analytics rather than merely displaying static counts.
+
+## 11.1 Super Admin Reports
+
+- Admin-wise distribution statistics.
+- Admin-wise submission statistics.
+- Equipment classification reports.
+- Equipment quantity reports.
+- Submission completion trends.
+- Pending feedback reports.
+- Overall platform activity.
+
+## 11.2 Admin Reports
+
+- Distribution-wise progress.
+- Classification-wise equipment quantity.
+- User-wise feedback completion.
+- Pending item reports.
+- Submitted feedback reports.
+- Equipment-wise feedback records.
+
+## 11.3 Export
+
+Initial export support should include CSV and Excel-compatible reports.
+
+Exports must respect role permissions and ownership restrictions.
+
+---
+
+# 12. FUTURE FUNCTIONALITY
+
+The following features are intentionally excluded from the MVP.
+
+They should be considered during architectural planning so that integration remains possible later.
+
+## 12.1 OCR and Handwriting Recognition
+
+Future objective:
+
+Users should be able to upload scanned handwritten feedback documents following the same structure as the digital feedback form.
+
+Proposed future workflow:
+
+1. User uploads scanned feedback.
+2. System processes the document.
+3. OCR/handwriting recognition extracts text.
+4. Extracted data is mapped to the corresponding form fields.
+5. User reviews extracted information.
+6. User corrects errors if required.
+7. User confirms submission.
+
+The OCR engine and implementation technique have not been finalised.
+
+Do not implement OCR in the MVP.
+
+However, keep the form schema structured and reusable for future field mapping.
+
+## 12.2 AI-Generated Feedback Summary
+
+Future Admin functionality:
+
+- Summarise collected equipment feedback.
+- Identify common advantages.
+- Identify recurring disadvantages.
+- Extract common recommendations.
+- Highlight recurring equipment issues.
+- Generate classification-wise summaries.
+
+AI-generated summaries must be based on actual submitted feedback.
+
+Do not implement AI summary generation in the MVP.
+
+---
+
+# 13. DATABASE ARCHITECTURE
+
+Use a relational database.
+
+PostgreSQL is recommended.
+
+The database should support multi-admin isolation, dynamic form configurations, versioning, individual equipment assignments and structured submissions.
+
+## 13.1 Suggested Database Entities
+
+### 1. Users
+
+Stores all application accounts.
+
+Fields:
+- id
+- full_name
+- username
+- email
+- password_hash
+- role
+- created_by_admin_id (nullable for other account types)
+- is_active
+- created_at
+- updated_at
+
+Roles:
+- SUPER_ADMIN
+- ADMIN
+- USER
+
+### 2. FormTemplates
+
+Stores form template information.
+
+Fields:
+- id
+- name
+- description
+- created_by
+- current_published_version_id
+- status
+- created_at
+- updated_at
+
+### 3. FormTemplateVersions
+
+Stores immutable published versions.
+
+Fields:
+- id
+- template_id
+- version_number
+- schema_json
+- published_at
+- published_by
+
+### 4. EquipmentCategories
+
+Stores Admin-specific classifications.
+
+Fields:
+- id
+- name
+- description
+- admin_id
+- is_active
+- created_at
+
+### 5. Distributions
+
+Stores distribution-level information.
+
+Fields:
+- id
+- distribution_name
+- admin_id
+- equipment_name
+- equipment_category_id
+- equipment_description
+- total_quantity
+- template_version_id
+- status
+- created_at
+- updated_at
+
+### 6. EquipmentItems
+
+Stores individual equipment units.
+
+Fields:
+- id
+- distribution_id
+- equipment_identifier
+- serial_number (nullable)
+- assigned_user_id
+- status
+- created_at
+
+### 7. FeedbackForms
+
+Stores the individual feedback form instances.
+
+Fields:
+- id
+- equipment_item_id
+- distribution_id
+- template_version_id
+- assigned_user_id
+- admin_id
+- status
+- created_at
+
+### 8. FeedbackSubmissions
+
+Stores submitted responses.
+
+Fields:
+- id
+- feedback_form_id
+- submitted_by
+- response_json
+- submitted_at
+- created_at
+
+### 9. ActivityLogs
+
+Stores important application activities.
+
+Fields:
+- id
+- actor_id
+- action
+- entity_type
+- entity_id
+- metadata_json
+- created_at
+
+## 13.2 Database Design Requirements
+
+- Use UUIDs or equivalent secure unique identifiers.
+- Apply foreign key constraints.
+- Add indexes to frequently queried columns.
+- Ensure equipment-item identifiers are unique within their appropriate scope.
+- Store dynamic form responses as structured JSONB.
+- Store published form versions as immutable snapshots.
+- Maintain referential integrity.
+- Use transactions when creating distributions and generating individual forms.
+- Prevent duplicate feedback submissions.
+- Maintain Admin ownership relationships.
+
+The final database schema should be reviewed before implementation.
+
+---
+
+# 14. TECHNICAL ARCHITECTURE
+
+## 14.1 Recommended Technology Stack
+
+### Frontend
+- React.js / Next.js
+- TypeScript
+- Tailwind CSS
+- shadcn/ui or an equivalent component library
+- Recharts for analytics
+
+### Backend
+- Python
+- FastAPI
+- Pydantic
+- SQLAlchemy
+
+### Database
+- PostgreSQL
+
+### Authentication
+- Secure session-based authentication or JWT with refresh-token rotation.
+- Role-Based Access Control (RBAC).
+- Secure password hashing.
+
+### File Storage
+- Object storage for future scanned document uploads.
+
+### Deployment
+- Docker
+- Docker Compose
+- Environment-based configuration.
+
+The implementation may use equivalent technologies if there is a strong architectural reason, but the stack should remain consistent.
+
+## 14.2 High-Level Architecture
+
+Frontend → Backend API → Authentication & Authorization → Business Logic → PostgreSQL
+
+The application should use modular backend services:
+
+1. Authentication Service
+2. User Management Service
+3. Form Builder Service
+4. Form Version Management Service
+5. Equipment Classification Service
+6. Distribution Management Service
+7. Feedback Submission Service
+8. Analytics and Reporting Service
+9. Activity Logging Service
+
+Do not unnecessarily introduce microservices for the initial release. A modular monolithic backend is preferred.
+
+---
+
+# 15. SECURITY AND DATA ISOLATION
+
+Security is a critical requirement.
+
+## 15.1 Role-Based Access Control
+
+Every protected backend endpoint must validate the authenticated user's permissions.
+
+Frontend hiding of buttons or pages is not sufficient.
+
+## 15.2 Admin Data Isolation
+
+Every Admin-owned resource must be associated with an Admin ID.
+
+All Admin queries must be scoped to the authenticated Admin.
+
+Admin A must never be able to access Admin B's:
+
+- Users.
+- Equipment categories.
+- Distributions.
+- Equipment items.
+- Feedback forms.
+- Feedback submissions.
+
+Super Admin must have system-wide visibility.
+
+## 15.3 Submission Integrity
+
+- Users cannot modify submitted records.
+- Submitted responses should be immutable.
+- Submission timestamps must be recorded server-side.
+- Duplicate submissions must be prevented.
+- Important changes must be logged.
+
+## 15.4 General Security
+
+- Secure password hashing.
+- Input validation.
+- Protection against SQL injection.
+- Rate limiting on authentication endpoints.
+- Secure session management.
+- HTTPS in production.
+- Proper error handling.
+- No sensitive credentials in source code.
+
+---
+
+# 16. UI/UX REQUIREMENTS
+
+The application should look like a modern, professional enterprise web application.
+
+## 16.1 Design Direction
+
+Preferred characteristics:
+
+- Clean and minimal interface.
+- Professional enterprise aesthetic.
+- Consistent typography.
+- Clear visual hierarchy.
+- Spacious layouts.
+- Subtle borders and shadows.
+- Well-designed tables.
+- Meaningful charts.
+- Consistent status indicators.
+- Responsive layouts.
+
+Avoid:
+- Excessive gradients.
+- Overly decorative components.
+- Unnecessary animations.
+- Crowded dashboards.
+- Excessive use of cards.
+- Inconsistent styling between pages.
+
+## 16.2 Layout
+
+Use a consistent layout:
+
+- Sidebar navigation.
+- Top navigation/header.
+- Main content area.
+- Page title and description.
+- Relevant actions.
+- Breadcrumbs where appropriate.
+
+## 16.3 Dashboard Design
+
+Use:
+- KPI cards.
+- Bar charts.
+- Line charts.
+- Donut charts where appropriate.
+- Data tables.
+- Filters.
+- Search functionality.
+
+Every analytical component should be based on actual backend data.
+
+## 16.4 Form Builder Design
+
+The Form Builder should provide an intuitive configuration experience.
+
+Suggested layout:
+
+- Left panel: Form sections and field list.
+- Centre panel: Form preview.
+- Right panel: Selected field properties.
+
+Support adding, deleting, reordering and configuring fields.
+
+Dynamic tables should have a straightforward row/column editor.
+
+## 16.5 Responsive Design
+
+The application must support:
+
+- Desktop.
+- Laptop.
+- Tablet.
+- Mobile.
+
+The Admin and Super Admin dashboards should be optimised primarily for desktop usage, while the User form-filling experience must work comfortably on mobile devices.
+
+---
+
+# 17. FUNCTIONAL ACCEPTANCE CRITERIA
+
+The MVP will be considered functionally complete when the following conditions are met.
+
+### Authentication and Roles
+
+- Super Admin can log in.
+- Super Admin can create Admin accounts.
+- Admins can log in independently.
+- Admins can create User accounts.
+- Users can log in.
+- Each role sees its correct navigation and dashboard.
+- Backend access control is enforced.
+
+### Form Builder
+
+- Super Admin can create templates.
+- Super Admin can configure Basic Details.
+- Super Admin can configure dynamic tables.
+- Super Admin can configure rating parameters.
+- Form templates can be published.
+- Template versioning works.
+- Existing distributions retain their original version.
+
+### Distribution
+
+- An Admin can create multiple distributions.
+- Multiple Admins can operate simultaneously.
+- A distribution of 100 equipment items generates 100 individual feedback forms.
+- Every item can be assigned to a User.
+- Bulk assignment works.
+- Distribution progress is accurately calculated.
+- Admin data remains isolated.
+
+### User Submission
+
+- Users can see their assigned forms.
+- Users can open individual forms.
+- All configurable form sections render correctly.
+- Mandatory field validation works.
+- Users can review their responses.
+- Users can submit feedback.
+- Submitted responses become locked.
+- Submission details are stored correctly.
+
+### Dashboards
+
+- Super Admin sees platform-wide statistics.
+- Admin sees only their own statistics.
+- User sees only their assigned forms and submission progress.
+- KPI counts match actual database records.
+- Charts and tables update based on actual data.
+- Clicking pending counts reveals the relevant pending records.
+
+### Analytics and Export
+
+- Admin can filter their submissions.
+- Super Admin can filter all submissions.
+- Export functionality respects access permissions.
+
+---
+
+# 18. DEVELOPMENT PRIORITIES
+
+Follow this implementation sequence.
+
+## Phase 1: Foundation
+
+- Project setup.
+- Database setup.
+- Authentication.
+- Role-based access control.
+- Base application layout.
+- Sidebar and navigation.
+
+## Phase 2: Super Admin
+
+- Super Admin dashboard.
+- Admin management.
+- Dynamic form builder.
+- Form template versioning.
+- Form preview and publishing.
+
+## Phase 3: Admin
+
+- Admin dashboard.
+- User management.
+- Equipment classification.
+- Distribution management.
+- Bulk equipment assignment.
+
+## Phase 4: User
+
+- User dashboard.
+- Assigned form listing.
+- Dynamic form rendering.
+- Form validation.
+- Review and submission.
+- Submission locking.
+
+## Phase 5: Analytics
+
+- Super Admin analytics.
+- Admin analytics.
+- Distribution progress.
+- Submission tracking.
+- Filtering and exports.
+
+## Phase 6: Testing and Deployment
+
+- Role-based permission testing.
+- Multi-admin isolation testing.
+- Dynamic form testing.
+- Distribution quantity testing.
+- Submission integrity testing.
+- UI responsiveness testing.
+- Production deployment.
+
+## Future Phases
+
+- Handwriting OCR.
+- Automated field extraction.
+- AI-generated feedback summaries.
+- Advanced equipment analysis.
+
+---
+
+# 19. IMPORTANT IMPLEMENTATION INSTRUCTIONS FOR ANTIGRAVITY
+
+1. Read and understand the entire PRD before starting development.
+2. Do not skip any of the seven form sections.
+3. Do not hardcode the form structure. Implement a schema-driven form builder.
+4. Do not treat one distribution as one feedback submission. Every equipment item requires an individual feedback form.
+5. Ensure multiple Admins can operate simultaneously.
+6. Implement strict Admin-level data isolation on the backend.
+7. Super Admin must have complete visibility.
+8. Implement form template versioning from the beginning.
+9. Ensure that existing distributions are not affected by future template modifications.
+10. Submitted feedback must be immutable.
+11. Dashboards must use actual database records, not static placeholder values.
+12. Build reusable components for tables, charts, forms, filters and KPI cards.
+13. Do not implement OCR or AI summaries in the MVP.
+14. Do not introduce unnecessary complexity or microservices.
+15. Prioritise database integrity, security and maintainability.
+16. Build the application incrementally, testing each module before proceeding to the next.
+17. Maintain clean code, modular architecture and proper API documentation.
+18. Do not consider a module complete merely because its UI exists. All buttons, forms, filters, charts and actions must be connected to working backend functionality.
+
+## FINAL PRODUCT EXPECTATION
+
+Deliver a fully functional, secure, responsive, role-based Equipment Feedback & Assessment Management System.
+
+The application must provide an end-to-end workflow:
+
+**Super Admin → Form Configuration → Admin Management → Equipment Classification → Distribution → User Assignment → Feedback Collection → Submission Tracking → Analytics & Reporting.**
+
+The MVP should be production-oriented in architecture, even if initially deployed in a controlled environment.
+
+All future OCR and AI functionality should be accommodated architecturally but excluded from the initial implementation.
