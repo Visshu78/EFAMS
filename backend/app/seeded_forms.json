@@ -1,0 +1,1073 @@
+[
+  {
+    "name": "FEEDBACK ON FD EXPLOITATION: Comn",
+    "description": "Official 7-section field formation equipment evaluation & CO/CSO recommendation template.",
+    "status": "ACTIVE",
+    "schema_json": {
+      "schema_format_version": "1.0",
+      "sections": [
+        {
+          "id": "basic_details",
+          "section_number": 1,
+          "kind": "FIELD_GROUP",
+          "is_core": false,
+          "title": "Basic Details",
+          "description": "Operational receipt, quantity exploited, and field formation terrain/climate parameters.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [
+            {
+              "id": "receipt_month_year",
+              "label": "Months and year of receipt at Fd fmn",
+              "field_type": "month_year",
+              "required": true,
+              "placeholder": "YYYY-MM",
+              "help_text": "Specify month and year of induction at Field Formation.",
+              "options": []
+            },
+            {
+              "id": "eqpt_qty_exploited",
+              "label": "No. (QTY) of Eqpt Expl.",
+              "field_type": "number",
+              "required": true,
+              "placeholder": "Enter quantity exploited",
+              "help_text": "Number of equipment units operationally exploited.",
+              "options": []
+            },
+            {
+              "id": "terrain_climate_conditions",
+              "label": "Trn and climate conditions of Expl.",
+              "field_type": "short_text",
+              "required": true,
+              "placeholder": "Select terrain & climate condition",
+              "help_text": "Predominant terrain and climatic conditions during exploitation.",
+              "options": [
+                "Plains / Semi-Arid",
+                "High Altitude / Extreme Cold",
+                "Mountainous / Temperate",
+                "Desert / Extreme Heat",
+                "Jungle / Humid Riverine",
+                "Mixed Operational Sector"
+              ]
+            }
+          ],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "present_serviceability",
+          "section_number": 2,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Present Serviceability State",
+          "description": "Report current operational readiness, defects noticed, downtime, and spares state.",
+          "required": true,
+          "placeholder": "Enter detailed present serviceability state of this equipment unit...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "ccor_comparison_matrix",
+          "section_number": 3,
+          "kind": "DYNAMIC_TABLE",
+          "is_core": false,
+          "title": "Comparison Matrix w.r.t. CCOR",
+          "description": "Comparative assessment of inducted equipment against existing inventory and CCOR benchmarks.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Specified CCOR Parameters in User Manual",
+          "rows": [
+            {
+              "id": "ccor_range_accuracy",
+              "label": "Freq Range",
+              "required": true
+            },
+            {
+              "id": "ccor_mobility_weight",
+              "label": "Bandwidth",
+              "required": true
+            },
+            {
+              "id": "ccor_power_endurance",
+              "label": "Power output",
+              "required": true
+            },
+            {
+              "id": "ccor_ruggedness",
+              "label": "Wt",
+              "required": true
+            },
+            {
+              "id": "row_08040",
+              "label": "Ruggedness",
+              "required": true
+            },
+            {
+              "id": "row_43287",
+              "label": "user Friendly Operation",
+              "required": true
+            }
+          ],
+          "columns": [
+            {
+              "id": "col_existing_eqpt",
+              "header": "Performance",
+              "input_type": "short_text",
+              "required": true,
+              "placeholder": "Baseline value",
+              "options": []
+            }
+          ],
+          "parameters": []
+        },
+        {
+          "id": "major_advantages",
+          "section_number": 4,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Major Advantages",
+          "description": "Key tactical, technical, and logistical advantages observed during field trials/exploitation.",
+          "required": true,
+          "placeholder": "Describe major operational advantages observed...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "major_disadvantages",
+          "section_number": 5,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Major Drawbacks",
+          "description": "Limitations, vulnerabilities, maintenance bottlenecks, or ergonomic shortcomings observed.",
+          "required": true,
+          "placeholder": "Describe major disadvantages or limitations observed...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "improvement_recommendations",
+          "section_number": 6,
+          "kind": "DYNAMIC_TABLE",
+          "is_core": false,
+          "title": "Recommendations for Improvement in Equipment",
+          "description": "Structured engineering, ergonomic, and doctrinal improvement recommendations.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Existing Parameters/CCOR",
+          "rows": [],
+          "columns": [
+            {
+              "id": "col_priority",
+              "header": "Performance",
+              "input_type": "short_text",
+              "required": true,
+              "placeholder": "Select priority",
+              "options": [
+                "Critical",
+                "High",
+                "Moderate",
+                "Low"
+              ]
+            }
+          ],
+          "parameters": []
+        },
+        {
+          "id": "co_cso_recommendations",
+          "section_number": 7,
+          "kind": "RATING_MATRIX",
+          "is_core": false,
+          "title": "Recommendations of CO/CSO",
+          "description": "Rating to be given on a scale of 1 to 5 for the fwg with indicating highest performance rating and 1 being the worst.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Evaluation Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": [
+            {
+              "id": "eval_op_effectiveness",
+              "label": "Eqpt Enhances Op Efficiency ",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_reliability",
+              "label": "Eqpt Quality",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_ease_maintenance",
+              "label": "Eqpt Maintainability",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_overall_perf",
+              "label": "Grading of Vendor Response to Warranty & AMC",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_00812",
+              "label": "Scaling Qty (Recom).",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_41978",
+              "label": "Overall Recom of Future Acqn. ",
+              "description": "",
+              "required": true
+            }
+          ]
+        },
+        {
+          "id": "custom_sec_802137",
+          "section_number": 8,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Recom/ Not Recom.",
+          "description": "",
+          "required": true,
+          "placeholder": "Enter remarks...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Item / Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "FEEDBACK ON FD EXPOLITATION: C-UAS",
+    "description": "",
+    "status": "ACTIVE",
+    "schema_json": {
+      "schema_format_version": "1.0",
+      "sections": [
+        {
+          "id": "basic_details",
+          "section_number": 1,
+          "kind": "FIELD_GROUP",
+          "is_core": false,
+          "title": "Basic Details",
+          "description": "Operational receipt, quantity exploited, and field formation terrain/climate parameters.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [
+            {
+              "id": "receipt_month_year",
+              "label": "Months and year of receipt at Fd fmn",
+              "field_type": "month_year",
+              "required": true,
+              "placeholder": "YYYY-MM",
+              "help_text": "Specify month and year of induction at Field Formation.",
+              "options": []
+            },
+            {
+              "id": "eqpt_qty_exploited",
+              "label": "No. (QTY) of Eqpt Expl.",
+              "field_type": "number",
+              "required": true,
+              "placeholder": "Enter quantity exploited",
+              "help_text": "Number of equipment units operationally exploited.",
+              "options": []
+            },
+            {
+              "id": "terrain_climate_conditions",
+              "label": "Trn and climate conditions of Expl.",
+              "field_type": "short_text",
+              "required": true,
+              "placeholder": "Select terrain & climate condition",
+              "help_text": "Predominant terrain and climatic conditions during exploitation.",
+              "options": [
+                "Plains / Semi-Arid",
+                "High Altitude / Extreme Cold",
+                "Mountainous / Temperate",
+                "Desert / Extreme Heat",
+                "Jungle / Humid Riverine",
+                "Mixed Operational Sector"
+              ]
+            }
+          ],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "present_serviceability",
+          "section_number": 2,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Present Serviceability State",
+          "description": "Report current operational readiness, defects noticed, downtime, and spares state.",
+          "required": true,
+          "placeholder": "Enter detailed present serviceability state of this equipment unit...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "ccor_comparison_matrix",
+          "section_number": 3,
+          "kind": "DYNAMIC_TABLE",
+          "is_core": false,
+          "title": "Comparison Matrix w.r.t. CCOR",
+          "description": "Comparative assessment of inducted equipment against existing inventory and CCOR benchmarks.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Specified CCOR Parameters in User Manual",
+          "rows": [
+            {
+              "id": "ccor_range_accuracy",
+              "label": "Freq Range",
+              "required": true
+            },
+            {
+              "id": "ccor_mobility_weight",
+              "label": "Detection Range",
+              "required": true
+            },
+            {
+              "id": "ccor_power_endurance",
+              "label": "DF Accuracy",
+              "required": true
+            },
+            {
+              "id": "ccor_ruggedness",
+              "label": "Detection Time",
+              "required": true
+            },
+            {
+              "id": "row_08040",
+              "label": "Wt",
+              "required": true
+            },
+            {
+              "id": "row_43287",
+              "label": "Jamming Range ",
+              "required": true
+            },
+            {
+              "id": "row_82402",
+              "label": "Alt",
+              "required": true
+            },
+            {
+              "id": "row_89119",
+              "label": "Endurance",
+              "required": true
+            },
+            {
+              "id": "row_98126",
+              "label": "Op Temp",
+              "required": true
+            }
+          ],
+          "columns": [
+            {
+              "id": "col_existing_eqpt",
+              "header": "Performance",
+              "input_type": "short_text",
+              "required": true,
+              "placeholder": "Baseline value",
+              "options": []
+            }
+          ],
+          "parameters": []
+        },
+        {
+          "id": "major_advantages",
+          "section_number": 4,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Major Advantages",
+          "description": "Key tactical, technical, and logistical advantages observed during field trials/exploitation.",
+          "required": true,
+          "placeholder": "Describe major operational advantages observed...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "major_disadvantages",
+          "section_number": 5,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Major Drawbacks",
+          "description": "Limitations, vulnerabilities, maintenance bottlenecks, or ergonomic shortcomings observed.",
+          "required": true,
+          "placeholder": "Describe major disadvantages or limitations observed...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "improvement_recommendations",
+          "section_number": 6,
+          "kind": "DYNAMIC_TABLE",
+          "is_core": false,
+          "title": "Recommendations for Improvement in Equipment",
+          "description": "Structured engineering, ergonomic, and doctrinal improvement recommendations.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Existing Parameters/CCOR",
+          "rows": [],
+          "columns": [
+            {
+              "id": "col_priority",
+              "header": "Performance",
+              "input_type": "short_text",
+              "required": true,
+              "placeholder": "Select priority",
+              "options": [
+                "Critical",
+                "High",
+                "Moderate",
+                "Low"
+              ]
+            }
+          ],
+          "parameters": []
+        },
+        {
+          "id": "co_cso_recommendations",
+          "section_number": 7,
+          "kind": "RATING_MATRIX",
+          "is_core": false,
+          "title": "Recommendations of CO/CSO",
+          "description": "Rating to be given on a scale of 1 to 5 for the fwg with indicating highest performance rating and 1 being the worst.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Evaluation Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": [
+            {
+              "id": "eval_op_effectiveness",
+              "label": "Eqpt Enhances Op Efficiency ",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_reliability",
+              "label": "Eqpt Quality",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_ease_maintenance",
+              "label": "Eqpt Maintainability",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_overall_perf",
+              "label": "Grading of Vendor Response to Warranty & AMC",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_00812",
+              "label": "Scaling Qty (Recom).",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_41978",
+              "label": "Overall Recom of Future Acqn. ",
+              "description": "",
+              "required": true
+            }
+          ]
+        },
+        {
+          "id": "custom_sec_802137",
+          "section_number": 8,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Recom/ Not Recom.",
+          "description": "",
+          "required": true,
+          "placeholder": "Enter remarks...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Item / Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "FEEDBACK ON FD EXPOLITATION: Op Enablement",
+    "description": "",
+    "status": "ACTIVE",
+    "schema_json": {
+      "schema_format_version": "1.0",
+      "sections": [
+        {
+          "id": "basic_details",
+          "section_number": 1,
+          "kind": "FIELD_GROUP",
+          "is_core": false,
+          "title": "Basic Details",
+          "description": "Operational receipt, quantity exploited, and field formation terrain/climate parameters.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [
+            {
+              "id": "receipt_month_year",
+              "label": "Months and year of receipt at Fd fmn",
+              "field_type": "month_year",
+              "required": true,
+              "placeholder": "YYYY-MM",
+              "help_text": "Specify month and year of induction at Field Formation.",
+              "options": []
+            },
+            {
+              "id": "eqpt_qty_exploited",
+              "label": "No. (QTY) of Eqpt Expl.",
+              "field_type": "number",
+              "required": true,
+              "placeholder": "Enter quantity exploited",
+              "help_text": "Number of equipment units operationally exploited.",
+              "options": []
+            },
+            {
+              "id": "terrain_climate_conditions",
+              "label": "Trn and climate conditions of Expl.",
+              "field_type": "short_text",
+              "required": true,
+              "placeholder": "Select terrain & climate condition",
+              "help_text": "Predominant terrain and climatic conditions during exploitation.",
+              "options": [
+                "Plains / Semi-Arid",
+                "High Altitude / Extreme Cold",
+                "Mountainous / Temperate",
+                "Desert / Extreme Heat",
+                "Jungle / Humid Riverine",
+                "Mixed Operational Sector"
+              ]
+            }
+          ],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "present_serviceability",
+          "section_number": 2,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Present Serviceability State",
+          "description": "Report current operational readiness, defects noticed, downtime, and spares state.",
+          "required": true,
+          "placeholder": "Enter detailed present serviceability state of this equipment unit...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "ccor_comparison_matrix",
+          "section_number": 3,
+          "kind": "DYNAMIC_TABLE",
+          "is_core": false,
+          "title": "Comparison Matrix w.r.t. CCOR",
+          "description": "Comparative assessment of inducted equipment against existing inventory and CCOR benchmarks.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Specified CCOR Parameters in User Manual",
+          "rows": [
+            {
+              "id": "ccor_range_accuracy",
+              "label": "Op Temperature",
+              "required": true
+            },
+            {
+              "id": "ccor_mobility_weight",
+              "label": "Alt",
+              "required": true
+            },
+            {
+              "id": "ccor_power_endurance",
+              "label": "Warranty Mgt",
+              "required": true
+            },
+            {
+              "id": "row_08040",
+              "label": "Ruggedness",
+              "required": true
+            },
+            {
+              "id": "row_43287",
+              "label": "Quality of Mtrl",
+              "required": true
+            }
+          ],
+          "columns": [
+            {
+              "id": "col_existing_eqpt",
+              "header": "Performance",
+              "input_type": "short_text",
+              "required": true,
+              "placeholder": "Baseline value",
+              "options": []
+            }
+          ],
+          "parameters": []
+        },
+        {
+          "id": "major_advantages",
+          "section_number": 4,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Major Advantages",
+          "description": "Key tactical, technical, and logistical advantages observed during field trials/exploitation.",
+          "required": true,
+          "placeholder": "Describe major operational advantages observed...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "major_disadvantages",
+          "section_number": 5,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Major Drawbacks",
+          "description": "Limitations, vulnerabilities, maintenance bottlenecks, or ergonomic shortcomings observed.",
+          "required": true,
+          "placeholder": "Describe major disadvantages or limitations observed...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "improvement_recommendations",
+          "section_number": 6,
+          "kind": "DYNAMIC_TABLE",
+          "is_core": false,
+          "title": "Recommendations for Improvement in Equipment",
+          "description": "Structured engineering, ergonomic, and doctrinal improvement recommendations.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Existing Parameters/CCOR",
+          "rows": [],
+          "columns": [
+            {
+              "id": "col_priority",
+              "header": "Performance",
+              "input_type": "short_text",
+              "required": true,
+              "placeholder": "Select priority",
+              "options": [
+                "Critical",
+                "High",
+                "Moderate",
+                "Low"
+              ]
+            }
+          ],
+          "parameters": []
+        },
+        {
+          "id": "co_cso_recommendations",
+          "section_number": 7,
+          "kind": "RATING_MATRIX",
+          "is_core": false,
+          "title": "Recommendations of CO/CSO",
+          "description": "Rating to be given on a scale of 1 to 5 for the fwg with indicating highest performance rating and 1 being the worst.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Evaluation Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": [
+            {
+              "id": "eval_op_effectiveness",
+              "label": "Eqpt Enhances Op Efficiency ",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_reliability",
+              "label": "Eqpt Quality",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_ease_maintenance",
+              "label": "Eqpt Maintainability",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_overall_perf",
+              "label": "Grading of Vendor Response to Warranty & AMC",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_00812",
+              "label": "Scaling Qty (Recom).",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_41978",
+              "label": "Overall Recom of Future Acqn. ",
+              "description": "",
+              "required": true
+            }
+          ]
+        },
+        {
+          "id": "custom_sec_802137",
+          "section_number": 8,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Recom/ Not Recom.",
+          "description": "",
+          "required": true,
+          "placeholder": "Enter remarks...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Item / Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "FEEDBACK ON FD EXPLOITATION: Tac Mob",
+    "description": "",
+    "status": "ACTIVE",
+    "schema_json": {
+      "schema_format_version": "1.0",
+      "sections": [
+        {
+          "id": "basic_details",
+          "section_number": 1,
+          "kind": "FIELD_GROUP",
+          "is_core": false,
+          "title": "Basic Details",
+          "description": "Operational receipt, quantity exploited, and field formation terrain/climate parameters.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [
+            {
+              "id": "receipt_month_year",
+              "label": "Months and year of receipt at Fd fmn",
+              "field_type": "month_year",
+              "required": true,
+              "placeholder": "YYYY-MM",
+              "help_text": "Specify month and year of induction at Field Formation.",
+              "options": []
+            },
+            {
+              "id": "eqpt_qty_exploited",
+              "label": "No. (QTY) of Eqpt Expl.",
+              "field_type": "number",
+              "required": true,
+              "placeholder": "Enter quantity exploited",
+              "help_text": "Number of equipment units operationally exploited.",
+              "options": []
+            },
+            {
+              "id": "terrain_climate_conditions",
+              "label": "Trn and climate conditions of Expl.",
+              "field_type": "short_text",
+              "required": true,
+              "placeholder": "Select terrain & climate condition",
+              "help_text": "Predominant terrain and climatic conditions during exploitation.",
+              "options": [
+                "Plains / Semi-Arid",
+                "High Altitude / Extreme Cold",
+                "Mountainous / Temperate",
+                "Desert / Extreme Heat",
+                "Jungle / Humid Riverine",
+                "Mixed Operational Sector"
+              ]
+            }
+          ],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "present_serviceability",
+          "section_number": 2,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Present Serviceability State",
+          "description": "Report current operational readiness, defects noticed, downtime, and spares state.",
+          "required": true,
+          "placeholder": "Enter detailed present serviceability state of this equipment unit...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "ccor_comparison_matrix",
+          "section_number": 3,
+          "kind": "DYNAMIC_TABLE",
+          "is_core": false,
+          "title": "Comparison Matrix w.r.t. CCOR",
+          "description": "Comparative assessment of inducted equipment against existing inventory and CCOR benchmarks.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Specified CCOR Parameters in User Manual",
+          "rows": [
+            {
+              "id": "ccor_range_accuracy",
+              "label": "Wt",
+              "required": true
+            },
+            {
+              "id": "ccor_mobility_weight",
+              "label": "Load Carriage",
+              "required": true
+            },
+            {
+              "id": "ccor_power_endurance",
+              "label": "Person Capacity",
+              "required": true
+            },
+            {
+              "id": "ccor_ruggedness",
+              "label": "Alt",
+              "required": true
+            },
+            {
+              "id": "row_08040",
+              "label": "Temp",
+              "required": true
+            },
+            {
+              "id": "row_43287",
+              "label": "Gradient ",
+              "required": true
+            },
+            {
+              "id": "row_82402",
+              "label": "Range",
+              "required": true
+            }
+          ],
+          "columns": [
+            {
+              "id": "col_existing_eqpt",
+              "header": "Performance",
+              "input_type": "short_text",
+              "required": true,
+              "placeholder": "Baseline value",
+              "options": []
+            }
+          ],
+          "parameters": []
+        },
+        {
+          "id": "major_advantages",
+          "section_number": 4,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Major Advantages",
+          "description": "Key tactical, technical, and logistical advantages observed during field trials/exploitation.",
+          "required": true,
+          "placeholder": "Describe major operational advantages observed...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "major_disadvantages",
+          "section_number": 5,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Major Drawbacks",
+          "description": "Limitations, vulnerabilities, maintenance bottlenecks, or ergonomic shortcomings observed.",
+          "required": true,
+          "placeholder": "Describe major disadvantages or limitations observed...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        },
+        {
+          "id": "improvement_recommendations",
+          "section_number": 6,
+          "kind": "DYNAMIC_TABLE",
+          "is_core": false,
+          "title": "Recommendations for Improvement in Equipment",
+          "description": "Structured engineering, ergonomic, and doctrinal improvement recommendations.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Existing Parameters/CCOR",
+          "rows": [],
+          "columns": [
+            {
+              "id": "col_priority",
+              "header": "Performance",
+              "input_type": "short_text",
+              "required": true,
+              "placeholder": "Select priority",
+              "options": [
+                "Critical",
+                "High",
+                "Moderate",
+                "Low"
+              ]
+            }
+          ],
+          "parameters": []
+        },
+        {
+          "id": "co_cso_recommendations",
+          "section_number": 7,
+          "kind": "RATING_MATRIX",
+          "is_core": false,
+          "title": "Recommendations of CO/CSO",
+          "description": "Rating to be given on a scale of 1 to 5 for the fwg with indicating highest performance rating and 1 being the worst.",
+          "required": true,
+          "placeholder": "",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Evaluation Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": [
+            {
+              "id": "eval_op_effectiveness",
+              "label": "Eqpt Enhances Op Efficiency ",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_reliability",
+              "label": "Eqpt Quality",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_ease_maintenance",
+              "label": "Eqpt Maintainability",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_overall_perf",
+              "label": "Grading of Vendor Response to Warranty & AMC",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_00812",
+              "label": "Scaling Qty (Recom).",
+              "description": "",
+              "required": true
+            },
+            {
+              "id": "eval_41978",
+              "label": "Overall Recom of Future Acqn. ",
+              "description": "",
+              "required": true
+            }
+          ]
+        },
+        {
+          "id": "custom_sec_802137",
+          "section_number": 8,
+          "kind": "LONG_TEXT",
+          "is_core": false,
+          "title": "Recom/ Not Recom.",
+          "description": "",
+          "required": true,
+          "placeholder": "Enter remarks...",
+          "max_length": 4000,
+          "fields": [],
+          "row_header_label": "Item / Parameter",
+          "rows": [],
+          "columns": [],
+          "parameters": []
+        }
+      ]
+    }
+  }
+]

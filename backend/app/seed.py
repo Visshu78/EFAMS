@@ -1,4 +1,6 @@
 from datetime import date, timedelta
+import json
+from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,6 +14,7 @@ from app.schemas.api_schemas import (
     CreateCategoryRequest,
     CreateDistributionRequest,
     CreateTemplateRequest,
+    FormSchemaDocument,
 )
 from app.services import (
     distribution_service,
@@ -50,23 +53,45 @@ def initialize_database_seed(db: Session, include_demo_override: bool | None = N
         session_id="seed-session",
     )
 
-    # 2. Ensure default 7-section FD FMN Form Template v1 exists
+    # 2. Seed Forms from app/seeded_forms.json (if present), else default 7-section blueprint
     tmpl = db.scalar(select(FormTemplate))
     if not tmpl:
-        tmpl = form_builder_service.create_template(
-            db,
-            sa_principal,
-            CreateTemplateRequest(
-                name="Standard FD FMN Equipment Exploitation & Assessment Form",
-                description="Official 7-section field formation equipment evaluation & CO/CSO recommendation template.",
-            ),
-        )
-        form_builder_service.publish_template_version(
-            db,
-            sa_principal,
-            tmpl.id,
-            change_notes="Initial Version 1 — Baseline 7-Section CCOR & CO/CSO Assessment Schema",
-        )
+        seeded_forms_path = Path(__file__).resolve().parent / "seeded_forms.json"
+        if seeded_forms_path.is_file():
+            exported_forms = json.loads(seeded_forms_path.read_text(encoding="utf-8"))
+            for idx_f, f_def in enumerate(exported_forms):
+                created_t = form_builder_service.create_template(
+                    db,
+                    sa_principal,
+                    CreateTemplateRequest(
+                        name=f_def["name"],
+                        description=f_def.get("description", ""),
+                        draft_schema_json=FormSchemaDocument(**f_def["schema_json"]),
+                    ),
+                )
+                form_builder_service.publish_template_version(
+                    db,
+                    sa_principal,
+                    created_t.id,
+                    change_notes="Published seeded assessment form",
+                )
+                if idx_f == 0:
+                    tmpl = created_t
+        if not tmpl:
+            tmpl = form_builder_service.create_template(
+                db,
+                sa_principal,
+                CreateTemplateRequest(
+                    name="Standard FD FMN Equipment Exploitation & Assessment Form",
+                    description="Official 7-section field formation equipment evaluation & CO/CSO recommendation template.",
+                ),
+            )
+            form_builder_service.publish_template_version(
+                db,
+                sa_principal,
+                tmpl.id,
+                change_notes="Initial Version 1 — Baseline 7-Section CCOR & CO/CSO Assessment Schema",
+            )
 
     should_seed_demo = settings.SEED_DEMO_DATA if include_demo_override is None else include_demo_override
     existing_admin = db.scalar(select(User).where(User.role == UserRole.ADMIN.value))
@@ -381,6 +406,68 @@ def initialize_database_seed(db: Session, include_demo_override: bool | None = N
             },
         }
     }
+
+    # Ensure sample_response satisfies every section/field/table/rating in the active seeded template schema
+    active_schema = (tmpl.current_version.schema_json if tmpl.current_version else tmpl.draft_schema_json) or {}
+    secs_map = sample_response["sections"]
+    for sec in active_schema.get("sections", []):
+        sid = sec["id"]
+        kind = sec["kind"]
+        if kind == "FIELD_GROUP":
+            f_vals = dict(secs_map.get(sid) or {})
+            for fld in sec.get("fields", []):
+                if fld["id"] not in f_vals or f_vals[fld["id"]] in (None, ""):
+                    ft = fld["field_type"]
+                    if ft == "month_year":
+                        f_vals[fld["id"]] = today.strftime("%Y-%m")
+                    elif ft == "date":
+                        f_vals[fld["id"]] = today.isoformat()
+                    elif ft == "number":
+                        f_vals[fld["id"]] = 6
+                    elif ft in ("dropdown", "radio", "binary") and fld.get("options"):
+                        f_vals[fld["id"]] = fld["options"][0]
+                    else:
+                        f_vals[fld["id"]] = "Operational Trial Data"
+            secs_map[sid] = f_vals
+        elif kind == "LONG_TEXT":
+            if sid not in secs_map or not (secs_map[sid].get("text") if isinstance(secs_map[sid], dict) else secs_map[sid]):
+                secs_map[sid] = {"text": "Recommended for operational induction subject to routine sustainment."}
+        elif kind == "DYNAMIC_TABLE":
+            existing_cells = dict((secs_map.get(sid) or {}).get("cells") or {})
+            defined_rows = sec.get("rows", [])
+            defined_cols = sec.get("columns", [])
+            if defined_rows:
+                for row in defined_rows:
+                    r_cells = dict(existing_cells.get(row["id"]) or {})
+                    for col in defined_cols:
+                        if col["id"] not in r_cells or r_cells[col["id"]] in (None, ""):
+                            if col["input_type"] == "number":
+                                r_cells[col["id"]] = 5
+                            elif col["input_type"] == "dropdown" and col.get("options"):
+                                r_cells[col["id"]] = col["options"][0]
+                            else:
+                                r_cells[col["id"]] = "Satisfactory"
+                    existing_cells[row["id"]] = r_cells
+            else:
+                if not existing_cells:
+                    row_obj = {}
+                    if (sec.get("row_header_label") or "").strip():
+                        row_obj["__row_label__"] = "Core Parameter"
+                    for col in defined_cols:
+                        if col["input_type"] == "number":
+                            row_obj[col["id"]] = 5
+                        elif col["input_type"] == "dropdown" and col.get("options"):
+                            row_obj[col["id"]] = col["options"][0]
+                        else:
+                            row_obj[col["id"]] = "Meets operational requirement"
+                    existing_cells["open_row_1"] = row_obj
+            secs_map[sid] = {"cells": existing_cells}
+        elif kind == "RATING_MATRIX":
+            r_vals = dict((secs_map.get(sid) or {}).get("ratings") or {})
+            for p in sec.get("parameters", []):
+                if p["id"] not in r_vals or r_vals[p["id"]] is None:
+                    r_vals[p["id"]] = 4
+            secs_map[sid] = {"ratings": r_vals}
 
     u_a1_ctx = PrincipalContext(
         user_id=user_a1.id,
