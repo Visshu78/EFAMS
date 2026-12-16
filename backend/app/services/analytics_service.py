@@ -451,6 +451,41 @@ def get_user_dashboard(db: Session, principal: PrincipalContext) -> dict[str, An
     total = len(all_forms)
     pct = round((len(completed) / total) * 100, 1) if total > 0 else 0.0
 
+    # Sub-Users directly under this User (so parent User can track their Sub-Users' progress)
+    sub_user_rows = db.scalars(
+        select(User)
+        .where(User.parent_user_id == principal.user_id, User.role == UserRole.USER.value)
+        .order_by(User.full_name.asc())
+    ).all()
+    sub_users = []
+    for su in sub_user_rows:
+        su_total = (
+            db.scalar(select(func.count(FeedbackForm.id)).where(FeedbackForm.assigned_user_id == su.id)) or 0
+        )
+        su_sub = (
+            db.scalar(
+                select(func.count(FeedbackForm.id)).where(
+                    FeedbackForm.assigned_user_id == su.id,
+                    FeedbackForm.status == FeedbackFormStatus.SUBMITTED.value,
+                )
+            )
+            or 0
+        )
+        sub_users.append(
+            {
+                "id": su.id,
+                "username": su.username,
+                "full_name": su.full_name,
+                "unit_designation": su.unit_designation,
+                "contact_info": su.contact_info,
+                "is_active": su.is_active,
+                "assigned_forms": su_total,
+                "submitted_forms": su_sub,
+                "pending_forms": max(0, su_total - su_sub),
+                "completion_percentage": round((su_sub / su_total) * 100, 1) if su_total > 0 else 0.0,
+            }
+        )
+
     return {
         "kpis": {
             "total_assigned_forms": total,
@@ -460,6 +495,7 @@ def get_user_dashboard(db: Session, principal: PrincipalContext) -> dict[str, An
         },
         "pending_forms": pending,
         "completed_forms": completed,
+        "sub_users": sub_users,
     }
 
 

@@ -718,3 +718,133 @@ def test_13_chain_of_command_password_reset_and_forced_change(env):
     ).json()
     assert sa_queue["total"] == 1
     assert sa_queue["items"][0]["username"] == "adm_a"
+
+
+def test_14_sub_users_admin_as_user_binary_fields_and_saved_reports(env):
+    client, SessionMaker = env
+    ctx = seed_two_admins_and_users(client)
+
+    # 1. Super Admin creates a Sub-User under User u_a1 (belonging to Admin A)
+    r_sub = client.post(
+        "/api/v1/users",
+        headers=ctx["sa_h"],
+        json={
+            "username": "sub_a1",
+            "full_name": "Sub-User Alpha",
+            "unit_designation": "Detachment 1",
+            "password": "Password@123",
+            "admin_id": ctx["adm_a"]["id"],
+            "parent_user_id": ctx["u_a1"]["id"],
+        },
+    )
+    assert r_sub.status_code == 201
+    sub_user = r_sub.json()
+    assert sub_user["parent_user_id"] == ctx["u_a1"]["id"]
+
+    # 2. Admin can include themselves via /users?include_self=true and assign units to self + Sub-User
+    assignable = client.get("/api/v1/users?include_self=true", headers=ctx["a_h"]).json()["items"]
+    assert any(u["id"] == ctx["adm_a"]["id"] and u.get("is_self") for u in assignable)
+    assert any(u["id"] == sub_user["id"] and u.get("parent_user_id") == ctx["u_a1"]["id"] for u in assignable)
+
+    # 3. Super Admin adds a custom Binary Choice field and publishes template
+    tmpl = client.get(f"/api/v1/form-templates/{ctx['tmpl_id']}", headers=ctx["sa_h"]).json()
+    schema = tmpl["draft_schema_json"]
+    schema["sections"][0]["fields"].append(
+        {
+            "id": "field_recommended_bin",
+            "label": "Recommended for Induction",
+            "field_type": "binary",
+            "required": True,
+            "options": ["Recommended", "Not Recommended"],
+        }
+    )
+    assert (
+        client.patch(
+            f"/api/v1/form-templates/{ctx['tmpl_id']}",
+            headers=ctx["sa_h"],
+            json={"draft_schema_json": schema},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/v1/form-templates/{ctx['tmpl_id']}/publish",
+            headers=ctx["sa_h"],
+            json={"change_notes": "Added binary field"},
+        ).status_code
+        == 200
+    )
+
+    # 4. Admin creates a 2-unit distribution: Unit 1 -> Admin self, Unit 2 -> Sub-User
+    dist = client.post(
+        "/api/v1/distributions",
+        headers=ctx["a_h"],
+        json={
+            "distribution_name": "Admin & Sub-User Test",
+            "equipment_name": "Tactical Set",
+            "equipment_category_id": ctx["cat_a"]["id"],
+            "total_quantity": 2,
+            "template_id": ctx["tmpl_id"],
+            "distribution_date": str(date.today()),
+            "custom_items": [
+                {"sequence": 1, "assigned_user_id": ctx["adm_a"]["id"]},
+                {"sequence": 2, "assigned_user_id": sub_user["id"]},
+            ],
+        },
+    ).json()
+    admin_form_id = dist["items"][0]["feedback_form_id"]
+    sub_form_id = dist["items"][1]["feedback_form_id"]
+
+    # Admin sees their own assigned form in /my-forms and submits it with the binary choice
+    adm_forms = client.get("/api/v1/my-forms", headers=ctx["a_h"]).json()["items"]
+    assert any(f["feedback_form_id"] == admin_form_id for f in adm_forms)
+
+    payload = valid_seven_section_payload()
+    payload["sections"]["basic_details"]["field_recommended_bin"] = "Recommended"
+    assert (
+        client.post(
+            f"/api/v1/feedback-forms/{admin_form_id}/submit",
+            headers=ctx["a_h"],
+            json={"response_json": payload, "confirm_final_lock": True},
+        ).status_code
+        == 201
+    )
+
+    # Sub-User logs in, submits their form, and Parent User sees Sub-User progress on /dashboard/user
+    sub_h = login_headers(client, "sub_a1", "Password@123")
+    assert (
+        client.post(
+            f"/api/v1/feedback-forms/{sub_form_id}/submit",
+            headers=sub_h,
+            json={"response_json": payload, "confirm_final_lock": True},
+        ).status_code
+        == 201
+    )
+
+    u_a1_h = login_headers(client, "u_a1", "Password@123")
+    parent_dash = client.get("/api/v1/dashboard/user", headers=u_a1_h).json()
+    assert len(parent_dash["sub_users"]) == 1
+    assert parent_dash["sub_users"][0]["submitted_forms"] == 1
+    assert parent_dash["sub_users"][0]["completion_percentage"] == 100.0
+
+    # 5. Saved AI Reports log & single-report fetch for Super Admin
+    with SessionMaker() as db:
+        sub1 = db.query(FeedbackSubmission).first()
+        rec = AISummaryRecord(
+            admin_scope_id=None,
+            generated_by_id=ctx["sa_id"] if "sa_id" in ctx else sub1.submitted_by,
+            covered_until_at=sub1.submitted_at,
+            submissions_analyzed=2,
+            equipment_covered_json=["Tactical Set"],
+            average_ratings_json={"Overall": 5.0},
+            summary_json={"executive_overview": "Saved report check."},
+            elapsed_seconds=1,
+        )
+        db.add(rec)
+        db.commit()
+        rec_id = rec.id
+
+    rep_list = client.get("/api/v1/analytics/ai-summary/reports", headers=ctx["sa_h"]).json()["items"]
+    assert any(r["summary_id"] == rec_id for r in rep_list)
+    rep_one = client.get(f"/api/v1/analytics/ai-summary/reports/{rec_id}", headers=ctx["sa_h"]).json()
+    assert rep_one["summary"]["executive_overview"] == "Saved report check."

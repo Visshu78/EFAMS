@@ -52,13 +52,13 @@ export const SuperAdminDashboardPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title="Command Overview"
+        title="Overview"
         description="Summary of formations, distributions, and equipment feedback submissions."
         actions={
           <>
-            <button onClick={() => navigate('/super-admin/admins')} className="btn-secondary">
+            <button onClick={() => navigate('/super-admin/admins?create=USER')} className="btn-secondary">
               <UserPlus className="w-4 h-4" />
-              New Admin
+              New User
             </button>
             <button
               onClick={() => navigate('/super-admin/form-builder')}

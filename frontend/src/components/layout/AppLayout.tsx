@@ -70,10 +70,11 @@ const GROUPED_NAV: Record<UserRole, NavGroup[]> = {
       heading: 'Operations',
       items: [
         { label: 'Forms', to: '/admin/templates', icon: <FileSpreadsheet className="w-4 h-4" /> },
+        { label: 'My Forms', to: '/admin/my-forms', icon: <Clock className="w-4 h-4" /> },
         { label: 'Distributions', to: '/admin/distributions', icon: <FolderKanban className="w-4 h-4" /> },
         { label: 'Submissions', to: '/admin/submissions', icon: <ClipboardList className="w-4 h-4" /> },
         { label: 'Equipment Units', to: '/admin/equipment', icon: <Boxes className="w-4 h-4" /> },
-        { label: 'Classifications', to: '/admin/classifications', icon: <Layers className="w-4 h-4" /> },
+        { label: 'Class', to: '/admin/classifications', icon: <Layers className="w-4 h-4" /> },
       ],
     },
     {
@@ -92,6 +93,7 @@ const GROUPED_NAV: Record<UserRole, NavGroup[]> = {
         { label: 'Pending Forms', to: '/user/pending', icon: <Clock className="w-4 h-4" /> },
         { label: 'Completed Forms', to: '/user/completed', icon: <CheckCircle2 className="w-4 h-4" /> },
         { label: 'All Assigned Forms', to: '/user/forms', icon: <ClipboardList className="w-4 h-4" /> },
+        { label: 'Sub-Users', to: '/user/sub-users', icon: <Users className="w-4 h-4" /> },
       ],
     },
     {
@@ -121,7 +123,10 @@ export const AppLayout: React.FC = () => {
 
   if (!user) return null;
 
-  const groups = GROUPED_NAV[user.role] || [];
+  const groups = (GROUPED_NAV[user.role] || []).map((grp) => ({
+    ...grp,
+    items: grp.items.filter((item) => !(user.parent_user_id && item.to === '/user/sub-users')),
+  }));
 
   const handleLogout = async () => {
     await logout();
@@ -329,7 +334,7 @@ export const AppLayout: React.FC = () => {
 
             <div className="flex items-center gap-3 shrink-0">
               <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold bg-sage-bg text-sage-text border border-olive/30">
-                {ROLE_LABELS[user.role]}
+                {user.role === 'USER' && user.parent_user_id ? 'Sub-User' : ROLE_LABELS[user.role]}
               </span>
               <span className="text-xs font-semibold text-ink hidden md:inline">
                 {user.full_name}

@@ -196,6 +196,9 @@ def _get_scoped_user_or_404(db: Session, principal: PrincipalContext, target_use
     if principal.is_admin and target.created_by_admin_id != principal.user_id:
         # Strict Admin Data Isolation: never leak existence of another Admin's user
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User account not found.")
+    if principal.is_user and target.parent_user_id != principal.user_id:
+        # Parent User can only view Sub-Users directly reporting to them
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User account not found.")
     return target
 
 
@@ -205,6 +208,7 @@ def list_users_with_stats(
     *,
     admin_filter_id: Optional[str] = None,
     search: Optional[str] = None,
+    include_self: bool = False,
 ) -> list[dict[str, Any]]:
     stmt = select(User).where(User.role == UserRole.USER.value).order_by(User.created_at.desc())
 
@@ -217,7 +221,11 @@ def list_users_with_stats(
         term = f"%{search.strip()}%"
         stmt = stmt.where((User.full_name.ilike(term)) | (User.username.ilike(term)) | (User.unit_designation.ilike(term)))
 
-    users = db.scalars(stmt).all()
+    users = list(db.scalars(stmt).all())
+    if include_self and principal.is_admin:
+        self_admin = db.get(User, principal.user_id)
+        if self_admin and self_admin.is_active:
+            users.insert(0, self_admin)
     admin_names: dict[str, str] = {}
 
     results = []
@@ -250,7 +258,11 @@ def list_users_with_stats(
                 "contact_info": u.contact_info,
                 "unit_designation": u.unit_designation,
                 "is_active": u.is_active,
+                "is_self": u.id == principal.user_id and u.role == UserRole.ADMIN.value,
+                "role": u.role,
                 "created_by_admin_id": u.created_by_admin_id,
+                "parent_user_id": u.parent_user_id,
+                "parent_user_name": (db.get(User, u.parent_user_id).full_name if u.parent_user_id and db.get(User, u.parent_user_id) else None),
                 "owning_admin_name": admin_names.get(u.created_by_admin_id or "", ""),
                 "created_at": u.created_at,
                 "updated_at": u.updated_at,
@@ -266,11 +278,28 @@ def list_users_with_stats(
 
 
 def create_user_account(db: Session, principal: PrincipalContext, payload: CreateAccountRequest) -> User:
-    if not principal.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only Admin accounts create operational Users within their formation scope.",
-        )
+    owner_admin_id = principal.user_id
+    parent_user_id = None
+    if principal.is_super_admin:
+        owner_admin_id = payload.admin_id or ""
+        owner_admin = db.get(User, owner_admin_id) if owner_admin_id else None
+        if not owner_admin or owner_admin.role != UserRole.ADMIN.value:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Select a valid Admin for this user.")
+        if payload.parent_user_id:
+            parent = db.get(User, payload.parent_user_id)
+            if (
+                not parent
+                or parent.role != UserRole.USER.value
+                or parent.created_by_admin_id != owner_admin_id
+                or parent.parent_user_id is not None
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Sub-User parent must be a top-level User under the selected Admin.",
+                )
+            parent_user_id = parent.id
+    elif not principal.is_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only Admin or Super Admin can create operational Users.")
     _ensure_unique_username_email(db, payload.username, payload.email)
     new_user = User(
         username=payload.username.strip(),
@@ -280,7 +309,8 @@ def create_user_account(db: Session, principal: PrincipalContext, payload: Creat
         unit_designation=payload.unit_designation,
         password_hash=hash_password(payload.password),
         role=UserRole.USER.value,
-        created_by_admin_id=principal.user_id,
+        created_by_admin_id=owner_admin_id,
+        parent_user_id=parent_user_id,
         is_active=payload.is_active,
     )
     db.add(new_user)
@@ -290,7 +320,7 @@ def create_user_account(db: Session, principal: PrincipalContext, payload: Creat
         db,
         actor_id=principal.user_id,
         actor_role=principal.role.value,
-        admin_scope_id=principal.user_id,
+        admin_scope_id=owner_admin_id,
         action="USER_CREATED",
         entity_type="User",
         entity_id=new_user.id,

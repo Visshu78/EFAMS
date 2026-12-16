@@ -42,7 +42,7 @@ export const EquipmentClassificationPage: React.FC = () => {
       setDescription('');
       loadCategories();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : 'Failed to create classification.');
+      alert(err instanceof ApiError ? err.message : 'Failed to create class.');
     }
   };
 
@@ -61,7 +61,7 @@ export const EquipmentClassificationPage: React.FC = () => {
       setEditing(null);
       loadCategories();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : 'Failed to update classification.');
+      alert(err instanceof ApiError ? err.message : 'Failed to update class.');
     }
   };
 
@@ -77,24 +77,24 @@ export const EquipmentClassificationPage: React.FC = () => {
     <div>
       <PageHeader
         breadcrumb="Formation Admin • Equipment Taxonomy"
-        title="Equipment Classifications"
+        title="Equipment Class"
         description="Define major equipment classes for your formation distributions and monitor category-wise feedback progress."
         actions={
           <button onClick={() => setCreateOpen(true)} className="btn-primary">
             <Plus className="w-4 h-4" />
-            Create Classification
+            Create Class
           </button>
         }
       />
 
       {loading ? (
         <div className="card-surface p-8 text-center text-sm text-muted">
-          Loading classifications...
+          Loading classes...
         </div>
       ) : categories.length === 0 ? (
         <EmptyState
-          title="No Classifications Created"
-          description="Create major equipment classifications (e.g., Communication, Surveillance, Mechanical) before creating distributions."
+          title="No Classes Created"
+          description="Create major equipment classes (e.g., Communication, Surveillance, Mechanical) before creating distributions."
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
@@ -109,7 +109,7 @@ export const EquipmentClassificationPage: React.FC = () => {
                   <StatusBadge status={cat.is_active ? 'ACTIVE' : 'INACTIVE'} />
                 </div>
                 <p className="text-xs text-muted mt-2">
-                  {cat.description || 'Formation equipment classification.'}
+                  {cat.description || 'Formation equipment class.'}
                 </p>
 
                 <div className="mt-4 grid grid-cols-3 gap-2 p-3 rounded bg-subtle border border-khakiborder text-center">
@@ -154,12 +154,12 @@ export const EquipmentClassificationPage: React.FC = () => {
       <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Create Equipment Classification"
+        title="Create Equipment Class"
         maxWidth="max-w-md"
       >
         <form onSubmit={handleCreate} className="space-y-4">
           <div>
-            <label className="label-text">Classification Name *</label>
+            <label className="label-text">Class Name *</label>
             <input
               type="text"
               required
@@ -185,7 +185,7 @@ export const EquipmentClassificationPage: React.FC = () => {
               Cancel
             </button>
             <button type="submit" className="btn-primary">
-              Create Classification
+              Create Class
             </button>
           </div>
         </form>
@@ -194,13 +194,13 @@ export const EquipmentClassificationPage: React.FC = () => {
       <Modal
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
-        title="Edit Equipment Classification"
+        title="Edit Equipment Class"
         maxWidth="max-w-md"
       >
         {editing && (
           <form onSubmit={handleEdit} className="space-y-4">
             <div>
-              <label className="label-text">Classification Name *</label>
+              <label className="label-text">Class Name *</label>
               <input
                 type="text"
                 required

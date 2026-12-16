@@ -185,7 +185,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
                       </option>
                     ))}
                   </select>
-                ) : fld.field_type === 'radio' ? (
+                ) : fld.field_type === 'radio' || fld.field_type === 'binary' ? (
                   <div className="flex flex-wrap gap-3 pt-1">
                     {(fld.options || []).map((opt) => (
                       <label

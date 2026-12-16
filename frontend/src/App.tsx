@@ -21,6 +21,7 @@ import { EquipmentManagementPage } from './pages/admin/EquipmentManagementPage';
 import {
   UserDashboardPage,
   UserFormsListPage,
+  UserSubUsersPage,
 } from './pages/user/UserDashboardAndFormsPage';
 import { UserFillFormPage } from './pages/user/UserFillFormPage';
 import { SubmissionsExplorerPage } from './pages/SubmissionsExplorerPage';
@@ -108,6 +109,14 @@ export const App: React.FC = () => {
               element={
                 <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
                   <AdminManagementPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/super-admin/users"
+              element={
+                <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
+                  <UserManagementPage />
                 </ProtectedRoute>
               }
             />
@@ -233,6 +242,22 @@ export const App: React.FC = () => {
                 </ProtectedRoute>
               }
             />
+            <Route
+              path="/admin/my-forms"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <UserFormsListPage presetFilter="ALL" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/my-forms/:formId"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <UserFillFormPage />
+                </ProtectedRoute>
+              }
+            />
 
             {/* USER ROUTES (5 Nav Items per PRD §3.3) */}
             <Route
@@ -272,6 +297,14 @@ export const App: React.FC = () => {
               element={
                 <ProtectedRoute allowedRoles={['USER']}>
                   <UserFillFormPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/user/sub-users"
+              element={
+                <ProtectedRoute allowedRoles={['USER']}>
+                  <UserSubUsersPage />
                 </ProtectedRoute>
               }
             />

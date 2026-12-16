@@ -100,9 +100,18 @@ export const DistributionsPage: React.FC = () => {
         })
         .catch(() => null);
 
-      apiRequest<{ items: any[] }>('/users')
+      apiRequest<{ items: any[] }>('/users?include_self=true')
         .then((r) => {
-          const activeUsers = r.items.filter((u) => u.is_active);
+          const activeUsers = r.items
+            .filter((u) => u.is_active)
+            .map((u) => ({
+              ...u,
+              full_name: u.is_self
+                ? `${u.full_name} (Self — Admin)`
+                : u.parent_user_id
+                  ? `${u.full_name} (Sub-User)`
+                  : u.full_name,
+            }));
           setUsers(activeUsers);
           if (activeUsers[0]) {
             setDistForm((prev) => ({ ...prev, default_user_id: activeUsers[0].id }));
@@ -222,7 +231,7 @@ export const DistributionsPage: React.FC = () => {
           onChange={(e) => setCategoryFilter(e.target.value)}
           className="input-field"
         >
-          <option value="">All Classifications</option>
+          <option value="">All Classes</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -261,7 +270,7 @@ export const DistributionsPage: React.FC = () => {
                 <th className="py-3 px-4">Reference / Title</th>
                 {isSuperAdmin && <th className="py-3 px-4">Admin</th>}
                 <th className="py-3 px-4">Equipment & Class</th>
-                <th className="py-3 px-4">Template</th>
+                <th className="py-3 px-4">Form</th>
                 <th className="py-3 px-4">Qty</th>
                 <th className="py-3 px-4">Submitted</th>
                 <th className="py-3 px-4">Pending</th>
@@ -271,54 +280,115 @@ export const DistributionsPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-khakiborder text-sm">
-              {distributions.map((d) => (
-                <tr key={d.id} className="hover:bg-subtle/50">
-                  <td className="py-3 px-4">
-                    <p className="font-mono text-xs font-bold text-olive">{d.reference_code}</p>
-                    <p className="font-bold text-ink">{d.distribution_name}</p>
-                    <p className="text-[11px] text-muted">{formatDate(d.distribution_date)}</p>
-                  </td>
-                  {isSuperAdmin && (
-                    <td className="py-3 px-4 text-xs font-semibold text-ink">{d.admin_name}</td>
-                  )}
-                  <td className="py-3 px-4">
-                    <p className="font-semibold text-ink">{d.equipment_name}</p>
-                    <p className="text-xs text-muted">{d.equipment_category_name}</p>
-                  </td>
-                  <td className="py-3 px-4 text-xs">
-                    <span className="font-semibold text-ink">v{d.template_version_number}</span>
-                    <p className="text-muted truncate max-w-[140px]">{d.template_name}</p>
-                  </td>
-                  <td className="py-3 px-4 font-bold tabular-nums">{d.total_quantity}</td>
-                  <td className="py-3 px-4 font-semibold text-olive tabular-nums">
-                    {d.submitted_forms}
-                  </td>
-                  <td className="py-3 px-4">
-                    <button
-                      onClick={() => navigate(`${baseDetailRoute}/${d.id}?status=OUTSTANDING`)}
-                      className="font-bold text-crimson underline tabular-nums hover:opacity-80"
-                      title="Click to inspect exact pending equipment items"
-                    >
-                      {d.pending_forms}
-                    </button>
-                  </td>
-                  <td className="py-3 px-4">
-                    <ProgressBar percentage={d.completion_percentage} />
-                  </td>
-                  <td className="py-3 px-4">
-                    <StatusBadge status={d.status} />
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    <button
-                      onClick={() => navigate(`${baseDetailRoute}/${d.id}`)}
-                      className="btn-secondary py-1.5 px-3 text-xs"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      Open
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {distributions.map((d) => {
+                const eqBase = isSuperAdmin ? '/super-admin/equipment' : '/admin/equipment';
+                const subBase = isSuperAdmin ? '/super-admin/submissions' : '/admin/submissions';
+                const formRoute = isSuperAdmin ? '/super-admin/templates' : '/admin/templates';
+                return (
+                  <tr key={d.id} className="hover:bg-subtle/50">
+                    <td className="py-3 px-4">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`${baseDetailRoute}/${d.id}`)}
+                        className="text-left group"
+                        title="Open distribution details"
+                      >
+                        <p className="font-mono text-xs font-bold text-olive group-hover:underline">
+                          {d.reference_code}
+                        </p>
+                        <p className="font-bold text-ink group-hover:text-olive group-hover:underline">
+                          {d.distribution_name}
+                        </p>
+                        <p className="text-[11px] text-muted">{formatDate(d.distribution_date)}</p>
+                      </button>
+                    </td>
+                    {isSuperAdmin && (
+                      <td className="py-3 px-4 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/super-admin/users?admin_id=${d.admin_id}`)}
+                          className="text-left font-semibold text-ink hover:text-olive hover:underline"
+                          title="View users and data distribution under this Admin"
+                        >
+                          {d.admin_name}
+                        </button>
+                      </td>
+                    )}
+                    <td className="py-3 px-4">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(`${eqBase}?equipment=${encodeURIComponent(d.equipment_name)}`)
+                        }
+                        className="text-left group"
+                        title="View this equipment's distributions and evaluators"
+                      >
+                        <p className="font-semibold text-ink group-hover:text-olive group-hover:underline">
+                          {d.equipment_name}
+                        </p>
+                        <p className="text-xs text-muted">{d.equipment_category_name}</p>
+                      </button>
+                    </td>
+                    <td className="py-3 px-4 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => navigate(formRoute)}
+                        className="text-left group"
+                        title="Open Forms registry"
+                      >
+                        <span className="font-semibold text-ink group-hover:text-olive group-hover:underline">
+                          v{d.template_version_number}
+                        </span>
+                        <p className="text-muted truncate max-w-[140px] group-hover:text-olive">
+                          {d.template_name}
+                        </p>
+                      </button>
+                    </td>
+                    <td className="py-3 px-4 font-bold tabular-nums">{d.total_quantity}</td>
+                    <td className="py-3 px-4">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(
+                            `${subBase}?distribution_id=${d.id}&status=SUBMITTED&equipment=${encodeURIComponent(
+                              d.equipment_name
+                            )}`
+                          )
+                        }
+                        className="font-bold text-olive underline tabular-nums hover:opacity-80"
+                        title="View submitted feedback responses for this distribution"
+                      >
+                        {d.submitted_forms}
+                      </button>
+                    </td>
+                    <td className="py-3 px-4">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`${baseDetailRoute}/${d.id}?status=OUTSTANDING`)}
+                        className="font-bold text-crimson underline tabular-nums hover:opacity-80"
+                        title="Click to inspect exact pending equipment items"
+                      >
+                        {d.pending_forms}
+                      </button>
+                    </td>
+                    <td className="py-3 px-4">
+                      <ProgressBar percentage={d.completion_percentage} />
+                    </td>
+                    <td className="py-3 px-4">
+                      <StatusBadge status={d.status} />
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        onClick={() => navigate(`${baseDetailRoute}/${d.id}`)}
+                        className="btn-secondary py-1.5 px-3 text-xs"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        Open
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -348,7 +418,7 @@ export const DistributionsPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="label-text">Equipment Classification *</label>
+              <label className="label-text">Equipment Class *</label>
               <select
                 required
                 value={distForm.equipment_category_id}
@@ -357,7 +427,7 @@ export const DistributionsPage: React.FC = () => {
                 }
                 className="input-field"
               >
-                <option value="">Select classification...</option>
+                <option value="">Select class...</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}

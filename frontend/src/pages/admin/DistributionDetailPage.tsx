@@ -55,9 +55,18 @@ export const DistributionDetailPage: React.FC = () => {
 
   useEffect(() => {
     if (isAdmin) {
-      apiRequest<{ items: any[] }>('/users')
+      apiRequest<{ items: any[] }>('/users?include_self=true')
         .then((r) => {
-          const active = r.items.filter((u) => u.is_active);
+          const active = r.items
+            .filter((u) => u.is_active)
+            .map((u) => ({
+              ...u,
+              full_name: u.is_self
+                ? `${u.full_name} (Self — Admin)`
+                : u.parent_user_id
+                  ? `${u.full_name} (Sub-User)`
+                  : u.full_name,
+            }));
           setUsers(active);
           if (active[0]) setTargetUserId(active[0].id);
         })

@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowUpDown, CheckCircle2, ClipboardEdit, Clock, Eye, FileText, Search } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
 import {
   EmptyState,
   KpiCard,
+  Modal,
   PageHeader,
   ProgressBar,
   StatusBadge,
@@ -13,6 +15,8 @@ import {
 } from '../../components/ui/SharedComponents';
 
 export const UserDashboardPage: React.FC = () => {
+  const { user } = useAuth();
+  const isSubUser = Boolean(user?.parent_user_id);
   const navigate = useNavigate();
   const [data, setData] = useState<any | null>(null);
   const [search, setSearch] = useState('');
@@ -50,8 +54,8 @@ export const UserDashboardPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        breadcrumb="Field Evaluator Workspace"
-        title="My Equipment Feedback Dashboard"
+        breadcrumb={isSubUser ? 'Sub-User Workspace' : 'Field Evaluator Workspace'}
+        title={isSubUser ? 'Sub-User Equipment Feedback Dashboard' : 'My Equipment Feedback Dashboard'}
         description="Complete assigned unit-level equipment evaluations, review your entries, and submit locked feedback."
       />
 
@@ -232,6 +236,63 @@ export const UserDashboardPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Sub-Users Progress Section (visible when this User has assigned Sub-Users) */}
+      {(data.sub_users || []).length > 0 && (
+        <div className="card-surface p-5 mt-6">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-bold text-ink">
+                Sub-Users Under Your Supervision ({data.sub_users.length})
+              </h3>
+              <p className="text-xs text-muted">
+                Track completion status of forms assigned to Sub-Users reporting to you.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/user/sub-users')}
+              className="btn-secondary py-1.5 px-3 text-xs"
+            >
+              View Sub-Users
+            </button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[640px]">
+              <thead>
+                <tr className="bg-chrome border-b border-khakiborder text-xs font-bold uppercase text-ink">
+                  <th className="py-2.5 px-4">Sub-User / Unit</th>
+                  <th className="py-2.5 px-4">Forms (Completed / Total)</th>
+                  <th className="py-2.5 px-4">Pending</th>
+                  <th className="py-2.5 px-4 w-48">Completion</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-khakiborder text-sm">
+                {data.sub_users.map((su: any) => (
+                  <tr key={su.id} className="hover:bg-subtle/40">
+                    <td className="py-3 px-4">
+                      <p className="font-semibold text-ink">{su.full_name}</p>
+                      <p className="text-xs text-muted">
+                        @{su.username} • {su.unit_designation || 'Sub-User'}
+                      </p>
+                    </td>
+                    <td className="py-3 px-4 tabular-nums">
+                      <span className="font-bold text-ink">{su.submitted_forms}</span>
+                      <span className="text-muted"> / {su.assigned_forms}</span>
+                    </td>
+                    <td className="py-3 px-4 tabular-nums font-semibold text-crimson">
+                      {su.pending_forms}
+                    </td>
+                    <td className="py-3 px-4">
+                      <ProgressBar percentage={su.completion_percentage} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -239,7 +300,9 @@ export const UserDashboardPage: React.FC = () => {
 export const UserFormsListPage: React.FC<{
   presetFilter?: 'ALL' | 'PENDING_ALL' | 'SUBMITTED';
 }> = ({ presetFilter = 'ALL' }) => {
+  const { user } = useAuth();
   const navigate = useNavigate();
+  const formBasePath = user?.role === 'ADMIN' ? '/admin/my-forms' : '/user/forms';
   const [forms, setForms] = useState<any[]>([]);
   const [status, setStatus] = useState<string>(
     presetFilter === 'ALL' ? '' : presetFilter
@@ -350,7 +413,7 @@ export const UserFormsListPage: React.FC<{
                   </div>
                   <div className="mt-3 text-xs text-muted space-y-1">
                     <p>
-                      <span className="font-semibold text-ink">Classification:</span>{' '}
+                      <span className="font-semibold text-ink">Class:</span>{' '}
                       {f.category_name}
                     </p>
                     <p>
@@ -372,7 +435,7 @@ export const UserFormsListPage: React.FC<{
 
                 <div className="pt-3 border-t border-khakiborder flex justify-end">
                   <button
-                    onClick={() => navigate(`/user/forms/${f.feedback_form_id}`)}
+                    onClick={() => navigate(`${formBasePath}/${f.feedback_form_id}`)}
                     className={isLocked ? 'btn-secondary w-full sm:w-auto' : 'btn-primary w-full sm:w-auto'}
                   >
                     {isLocked ? (
@@ -392,6 +455,154 @@ export const UserFormsListPage: React.FC<{
           })}
         </div>
       )}
+    </div>
+  );
+};
+
+export const UserSubUsersPage: React.FC = () => {
+  const [data, setData] = useState<any | null>(null);
+  const [detailModal, setDetailModal] = useState<any | null>(null);
+
+  useEffect(() => {
+    apiRequest('/dashboard/user').then(setData).catch(() => setData({ sub_users: [] }));
+  }, []);
+
+  const openSubUserDetail = async (subUserId: string) => {
+    const res = await apiRequest(`/users/${subUserId}`);
+    setDetailModal(res);
+  };
+
+  if (!data) {
+    return (
+      <div className="card-surface p-8 text-center text-sm text-muted">
+        Loading your Sub-Users...
+      </div>
+    );
+  }
+
+  const subUsers: any[] = data.sub_users || [];
+  const totalAssigned = subUsers.reduce((acc, s) => acc + (s.assigned_forms || 0), 0);
+  const totalSubmitted = subUsers.reduce((acc, s) => acc + (s.submitted_forms || 0), 0);
+  const totalPending = subUsers.reduce((acc, s) => acc + (s.pending_forms || 0), 0);
+
+  return (
+    <div>
+      <PageHeader
+        breadcrumb="Field Evaluator • Sub-Users"
+        title="Sub-Users Under Your Supervision"
+        description="View Sub-Users reporting to you, their unit details, and assigned equipment feedback progress."
+      />
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+        <KpiCard label="Total Sub-Users" value={subUsers.length} />
+        <KpiCard label="Assigned Forms" value={totalAssigned} />
+        <KpiCard label="Completed Forms" value={totalSubmitted} accent="olive" />
+        <KpiCard label="Pending Forms" value={totalPending} accent="crimson" />
+      </div>
+
+      {subUsers.length === 0 ? (
+        <EmptyState
+          title="No Sub-Users Assigned Under You"
+          description="Sub-Users created by Super Admin under your account will appear here."
+        />
+      ) : (
+        <div className="card-surface overflow-x-auto">
+          <table className="w-full text-left border-collapse min-w-[760px]">
+            <thead>
+              <tr className="bg-chrome border-b border-khakiborder text-xs font-bold uppercase text-ink">
+                <th className="py-3 px-4">Sub-User / Unit</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4">Forms (Completed / Total)</th>
+                <th className="py-3 px-4">Pending</th>
+                <th className="py-3 px-4 w-48">Completion</th>
+                <th className="py-3 px-4 text-right">Assigned Units</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-khakiborder text-sm">
+              {subUsers.map((su) => (
+                <tr key={su.id} className="hover:bg-subtle/40">
+                  <td className="py-3 px-4">
+                    <p className="font-bold text-ink">{su.full_name}</p>
+                    <p className="text-xs text-muted">
+                      @{su.username} • {su.unit_designation || 'Sub-User'}
+                      {su.contact_info ? ` • ${su.contact_info}` : ''}
+                    </p>
+                  </td>
+                  <td className="py-3 px-4">
+                    <StatusBadge status={su.is_active ? 'ACTIVE' : 'INACTIVE'} />
+                  </td>
+                  <td className="py-3 px-4 tabular-nums">
+                    <span className="font-bold text-ink">{su.submitted_forms}</span>
+                    <span className="text-muted"> / {su.assigned_forms}</span>
+                  </td>
+                  <td className="py-3 px-4 tabular-nums font-semibold text-crimson">
+                    {su.pending_forms}
+                  </td>
+                  <td className="py-3 px-4">
+                    <ProgressBar percentage={su.completion_percentage} />
+                  </td>
+                  <td className="py-3 px-4 text-right">
+                    <button
+                      type="button"
+                      onClick={() => openSubUserDetail(su.id)}
+                      className="btn-secondary py-1.5 px-3 text-xs"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      View Units
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Modal
+        open={Boolean(detailModal)}
+        onClose={() => setDetailModal(null)}
+        title={`Assigned Equipment — ${detailModal?.user?.full_name || ''}`}
+        subtitle={detailModal?.user?.unit_designation || 'Sub-User Assignments'}
+        maxWidth="max-w-3xl"
+      >
+        {detailModal && (
+          <div className="space-y-3">
+            {(detailModal.assignments || []).length === 0 ? (
+              <p className="text-sm text-muted">No equipment units assigned to this Sub-User yet.</p>
+            ) : (
+              <div className="overflow-x-auto border border-khakiborder rounded">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-chrome border-b border-khakiborder uppercase text-ink">
+                      <th className="py-2 px-3">Equipment Unit</th>
+                      <th className="py-2 px-3">Distribution</th>
+                      <th className="py-2 px-3">Status</th>
+                      <th className="py-2 px-3">Submitted At</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-khakiborder">
+                    {detailModal.assignments.map((a: any) => (
+                      <tr key={a.feedback_form_id}>
+                        <td className="py-2 px-3">
+                          <p className="font-semibold text-ink">{a.equipment_name}</p>
+                          <p className="font-mono text-muted">{a.equipment_identifier}</p>
+                        </td>
+                        <td className="py-2 px-3 font-mono text-muted">
+                          {a.distribution_reference}
+                        </td>
+                        <td className="py-2 px-3">
+                          <StatusBadge status={a.status} />
+                        </td>
+                        <td className="py-2 px-3 text-muted">{formatDateTime(a.submitted_at)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

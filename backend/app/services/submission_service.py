@@ -68,7 +68,7 @@ def validate_response_against_schema(
                             norm_fields[fid] = int(num_val) if num_val.is_integer() else num_val
                         except (ValueError, TypeError):
                             errors.append(f"[{sec_title}] '{flabel}' must be a valid number.")
-                    elif ftype in ("dropdown", "radio"):
+                    elif ftype in ("dropdown", "radio", "binary"):
                         str_val = str(val).strip()
                         allowed = [o.strip() for o in fld.get("options", []) if o.strip()]
                         if allowed and str_val not in allowed:
@@ -260,8 +260,8 @@ def list_user_assigned_forms(
     search: Optional[str] = None,
     sort_order: str = "desc",
 ) -> list[dict[str, Any]]:
-    if not principal.is_user:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Endpoint reserved for User role.")
+    if not (principal.is_user or principal.is_admin):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Endpoint reserved for User and Admin roles.")
 
     stmt = (
         select(
@@ -413,8 +413,8 @@ def save_feedback_draft(
     feedback_form_id: str,
     response_json: Dict[str, Any],
 ) -> dict[str, Any]:
-    if not principal.is_user:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only assigned Users can fill feedback forms.")
+    if not (principal.is_user or principal.is_admin):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only assigned Users or Admins can fill feedback forms.")
 
     form = db.get(FeedbackForm, feedback_form_id)
     if not form or form.assigned_user_id != principal.user_id:
@@ -458,8 +458,8 @@ def submit_final_feedback(
     ip_address: Optional[str] = None,
     source_mode: str = SubmissionSourceMode.DIGITAL.value,
 ) -> dict[str, Any]:
-    if not principal.is_user:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only assigned Users can submit feedback forms.")
+    if not (principal.is_user or principal.is_admin):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only assigned Users or Admins can submit feedback forms.")
 
     if not confirm_final_lock:
         raise HTTPException(

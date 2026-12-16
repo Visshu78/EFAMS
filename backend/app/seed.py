@@ -181,6 +181,73 @@ def initialize_database_seed(db: Session, include_demo_override: bool | None = N
         ),
     )
 
+    # Dummy Sub-Users (created by Super Admin under respective Users)
+    sub_a1 = user_service.create_user_account(
+        db,
+        sa_principal,
+        CreateAccountRequest(
+            username="sub_sig1_a",
+            full_name="Sub R.K. Verma",
+            contact_info="ASCON 44215",
+            unit_designation="14 Corps Signal Det — Radio Sec",
+            password="User@2026!",
+            admin_id=admin_a.id,
+            parent_user_id=user_a1.id,
+        ),
+    )
+    user_service.create_user_account(
+        db,
+        sa_principal,
+        CreateAccountRequest(
+            username="sub_sig1_b",
+            full_name="Nb Sub M. Singh",
+            contact_info="ASCON 44218",
+            unit_designation="14 Corps Signal Det — Relay Sec",
+            password="User@2026!",
+            admin_id=admin_a.id,
+            parent_user_id=user_a1.id,
+        ),
+    )
+    user_service.create_user_account(
+        db,
+        sa_principal,
+        CreateAccountRequest(
+            username="sub_sig2_a",
+            full_name="Hav S. Yadav",
+            contact_info="ASCON 44312",
+            unit_designation="6 Mtn Div Sig — Radar Det",
+            password="User@2026!",
+            admin_id=admin_a.id,
+            parent_user_id=user_a2.id,
+        ),
+    )
+    sub_b1 = user_service.create_user_account(
+        db,
+        sa_principal,
+        CreateAccountRequest(
+            username="sub_inf1_a",
+            full_name="Sub A.K. Rawat",
+            contact_info="ASCON 44895",
+            unit_designation="9 Para — Alpha Team",
+            password="User@2026!",
+            admin_id=admin_b.id,
+            parent_user_id=user_b1.id,
+        ),
+    )
+    user_service.create_user_account(
+        db,
+        sa_principal,
+        CreateAccountRequest(
+            username="sub_inf1_b",
+            full_name="Hav V. Patil",
+            contact_info="ASCON 44899",
+            unit_designation="9 Para — Bravo Team",
+            password="User@2026!",
+            admin_id=admin_b.id,
+            parent_user_id=user_b1.id,
+        ),
+    )
+
     today = date.today()
 
     # Distributions for Admin A
@@ -198,7 +265,8 @@ def initialize_database_seed(db: Session, include_demo_override: bool | None = N
             distribution_date=today - timedelta(days=24),
             remarks="Priority exploitation in mountainous & semi-arid sectors.",
             allocations=[
-                AllocationRuleInput(user_id=user_a1.id, start_sequence=1, end_sequence=7),
+                AllocationRuleInput(user_id=user_a1.id, start_sequence=1, end_sequence=6),
+                AllocationRuleInput(user_id=sub_a1.id, start_sequence=7, end_sequence=7),
                 AllocationRuleInput(user_id=user_a2.id, start_sequence=8, end_sequence=12),
             ],
         ),
@@ -236,7 +304,10 @@ def initialize_database_seed(db: Session, include_demo_override: bool | None = N
             template_id=tmpl.id,
             identifier_prefix="TWS640",
             distribution_date=today - timedelta(days=16),
-            default_user_id=user_b1.id,
+            allocations=[
+                AllocationRuleInput(user_id=user_b1.id, start_sequence=1, end_sequence=7),
+                AllocationRuleInput(user_id=sub_b1.id, start_sequence=8, end_sequence=8),
+            ],
         ),
     )
 

@@ -52,11 +52,11 @@ export const AdminDashboardPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title="Formation Dashboard"
+        title="Overview"
         description="Monitor your equipment distributions, field evaluators, and incoming feedback."
         actions={
           <>
-            <button onClick={() => navigate('/admin/users')} className="btn-secondary">
+            <button onClick={() => navigate('/admin/users?new=1')} className="btn-secondary">
               <UserPlus className="w-4 h-4" />
               New User
             </button>

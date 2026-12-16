@@ -801,7 +801,9 @@ export const FormBuilderPage: React.FC = () => {
                               onChange={(e) => {
                                 const nextType = e.target.value as FieldType;
                                 const patch: Partial<FormFieldConfig> = { field_type: nextType };
-                                if (
+                                if (nextType === 'binary' && (!fld.options || fld.options.length !== 2)) {
+                                  patch.options = ['Yes', 'No'];
+                                } else if (
                                   (nextType === 'dropdown' || nextType === 'radio') &&
                                   (!fld.options || fld.options.length === 0)
                                 ) {
@@ -818,6 +820,7 @@ export const FormBuilderPage: React.FC = () => {
                               <option value="month_year">Month & Year</option>
                               <option value="dropdown">Dropdown Menu</option>
                               <option value="radio">Radio Choices</option>
+                              <option value="binary">Binary Choice</option>
                             </select>
                           </div>
 
@@ -857,6 +860,43 @@ export const FormBuilderPage: React.FC = () => {
                             </button>
                           </div>
                         </div>
+
+                        {fld.field_type === 'binary' && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="text-xs font-semibold text-muted">
+                                Binary Option 1 *
+                              </label>
+                              <input
+                                type="text"
+                                value={fld.options?.[0] ?? ''}
+                                onChange={(e) =>
+                                  updateField(fIdx, {
+                                    options: [e.target.value, fld.options?.[1] ?? 'No'],
+                                  })
+                                }
+                                placeholder="e.g., Yes / Recommended"
+                                className="input-field mt-1 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs font-semibold text-muted">
+                                Binary Option 2 *
+                              </label>
+                              <input
+                                type="text"
+                                value={fld.options?.[1] ?? ''}
+                                onChange={(e) =>
+                                  updateField(fIdx, {
+                                    options: [fld.options?.[0] ?? 'Yes', e.target.value],
+                                  })
+                                }
+                                placeholder="e.g., No / Not Recommended"
+                                className="input-field mt-1 text-xs"
+                              />
+                            </div>
+                          </div>
+                        )}
 
                         {(fld.field_type === 'dropdown' || fld.field_type === 'radio') && (
                           <div>

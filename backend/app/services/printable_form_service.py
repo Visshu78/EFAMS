@@ -141,7 +141,7 @@ def build_form_pages_and_zones(
                 # Pre-printed label on left
                 req_mark = " *" if (sec.get("required") and fld.get("required")) else ""
                 draw.text((MARGIN_X + 6, y + 14), f"{fld['label'][:46]}{req_mark}", fill=(0, 0, 0), font=font_lbl)
-                if fld["field_type"] in ("dropdown", "radio") and fld.get("options"):
+                if fld["field_type"] in ("dropdown", "radio", "binary") and fld.get("options"):
                     opts_hint = "Options: " + " / ".join(fld["options"][:4])
                     draw.text((MARGIN_X + 6, y + 38), opts_hint[:58], fill=(80, 80, 80), font=font_small)
 

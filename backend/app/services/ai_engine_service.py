@@ -409,6 +409,8 @@ def _serialize_summary_record(
     new_since = int(db.scalar(new_stmt) or 0)
     out: Dict[str, Any] = {
         "summary_id": rec.id,
+        "distribution_id": rec.distribution_id,
+        "category_id": rec.category_id,
         "submissions_analyzed": rec.submissions_analyzed,
         "equipment_covered": rec.equipment_covered_json or [],
         "average_ratings": rec.average_ratings_json or {},
@@ -457,6 +459,30 @@ def get_latest_ai_summary(
     data = _serialize_summary_record(db, principal, latest, include_gpu_status=False)
     data["has_previous_summary"] = True
     return data
+
+
+def list_ai_summaries(db: Session, principal: PrincipalContext, limit: int = 50) -> list[Dict[str, Any]]:
+    stmt = select(AISummaryRecord).order_by(desc(AISummaryRecord.created_at))
+    stmt = stmt.where(
+        AISummaryRecord.admin_scope_id == principal.user_id
+        if principal.is_admin
+        else AISummaryRecord.admin_scope_id.is_(None)
+    )
+    records = db.scalars(stmt.limit(max(1, min(limit, 100)))).all()
+    return [_serialize_summary_record(db, principal, rec) for rec in records]
+
+
+def get_ai_summary_by_id(db: Session, principal: PrincipalContext, summary_id: str) -> Dict[str, Any]:
+    stmt = select(AISummaryRecord).where(AISummaryRecord.id == summary_id)
+    stmt = stmt.where(
+        AISummaryRecord.admin_scope_id == principal.user_id
+        if principal.is_admin
+        else AISummaryRecord.admin_scope_id.is_(None)
+    )
+    rec = db.scalar(stmt)
+    if not rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Saved report not found.")
+    return _serialize_summary_record(db, principal, rec)
 
 
 def generate_ai_feedback_summary(

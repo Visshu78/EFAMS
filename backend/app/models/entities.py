@@ -89,6 +89,7 @@ class User(Base):
     created_by_admin_id: Mapped[Optional[str]] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
     )
+    parent_user_id: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     security_metadata: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONBType, nullable=True)

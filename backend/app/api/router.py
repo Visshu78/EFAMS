@@ -284,16 +284,21 @@ def reset_admin_credentials(
 def list_users(
     admin_id: Optional[str] = None,
     search: Optional[str] = None,
+    include_self: bool = False,
     principal: PrincipalContext = Depends(require_roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: Session = Depends(get_db),
 ):
-    return {"items": user_service.list_users_with_stats(db, principal, admin_filter_id=admin_id, search=search)}
+    return {
+        "items": user_service.list_users_with_stats(
+            db, principal, admin_filter_id=admin_id, search=search, include_self=include_self
+        )
+    }
 
 
 @api_router.post("/users", status_code=status.HTTP_201_CREATED, tags=["User Management"])
 def create_user(
     payload: CreateAccountRequest,
-    principal: PrincipalContext = Depends(require_roles(UserRole.ADMIN)),
+    principal: PrincipalContext = Depends(require_roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: Session = Depends(get_db),
 ):
     u = user_service.create_user_account(db, principal, payload)
@@ -303,7 +308,7 @@ def create_user(
 @api_router.get("/users/{user_id}", tags=["User Management"])
 def get_user_detail(
     user_id: str,
-    principal: PrincipalContext = Depends(require_roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    principal: PrincipalContext = Depends(require_roles(UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.USER)),
     db: Session = Depends(get_db),
 ):
     return user_service.get_user_detail_with_assignments(db, principal, user_id)
@@ -621,7 +626,7 @@ def get_my_assigned_forms(
     status_filter: Optional[str] = Query(default=None, alias="status"),
     search: Optional[str] = None,
     sort_order: str = "desc",
-    principal: PrincipalContext = Depends(require_roles(UserRole.USER)),
+    principal: PrincipalContext = Depends(require_roles(UserRole.USER, UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ):
     return {
@@ -644,7 +649,7 @@ def get_feedback_form(
 def save_form_draft(
     feedback_form_id: str,
     payload: SaveDraftRequest,
-    principal: PrincipalContext = Depends(require_roles(UserRole.USER)),
+    principal: PrincipalContext = Depends(require_roles(UserRole.USER, UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ):
     return submission_service.save_feedback_draft(db, principal, feedback_form_id, payload.response_json)
@@ -655,7 +660,7 @@ def submit_feedback_form(
     feedback_form_id: str,
     payload: FinalSubmitRequest,
     request: Request,
-    principal: PrincipalContext = Depends(require_roles(UserRole.USER)),
+    principal: PrincipalContext = Depends(require_roles(UserRole.USER, UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ):
     ip = request.client.host if request.client else None
@@ -724,7 +729,7 @@ def download_sample_handwritten_scan_pdf(
                     f_obj[fld["id"]] = "2026-09-15"
                 elif fld["field_type"] == "number":
                     f_obj[fld["id"]] = "8"
-                elif fld["field_type"] in ("dropdown", "radio") and fld.get("options"):
+                elif fld["field_type"] in ("dropdown", "radio", "binary") and fld.get("options"):
                     f_obj[fld["id"]] = fld["options"][1] if len(fld["options"]) > 1 else fld["options"][0]
                 else:
                     f_obj[fld["id"]] = "Field Trial Sector B"
@@ -773,7 +778,7 @@ def download_sample_handwritten_scan_pdf(
 async def extract_uploaded_handwritten_scan(
     feedback_form_id: str,
     file: UploadFile = File(...),
-    principal: PrincipalContext = Depends(require_roles(UserRole.USER)),
+    principal: PrincipalContext = Depends(require_roles(UserRole.USER, UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ):
     from app.services.ai_engine_service import extract_handwritten_scan_to_sections
@@ -934,6 +939,28 @@ def get_latest_saved_ai_summary(
         distribution_id=distribution_id or None,
         category_id=category_id or None,
     )
+
+
+@api_router.get("/analytics/ai-summary/reports", tags=["Handwritten OCR & AI"])
+def list_saved_ai_reports(
+    limit: int = 50,
+    principal: PrincipalContext = Depends(require_roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: Session = Depends(get_db),
+):
+    from app.services.ai_engine_service import list_ai_summaries
+
+    return {"items": list_ai_summaries(db, principal, limit=limit)}
+
+
+@api_router.get("/analytics/ai-summary/reports/{summary_id}", tags=["Handwritten OCR & AI"])
+def get_saved_ai_report(
+    summary_id: str,
+    principal: PrincipalContext = Depends(require_roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: Session = Depends(get_db),
+):
+    from app.services.ai_engine_service import get_ai_summary_by_id
+
+    return get_ai_summary_by_id(db, principal, summary_id)
 
 
 @api_router.post("/analytics/ai-summary", tags=["Handwritten OCR & AI"])

@@ -36,6 +36,9 @@ export const AnalyticsReportsPage: React.FC = () => {
   const [aiLoading, setAiLoading] = useState<boolean>(false);
   const [aiResult, setAiResult] = useState<any | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [savedReports, setSavedReports] = useState<any[]>([]);
+  const [showAllReports, setShowAllReports] = useState(false);
+  const [reportSearch, setReportSearch] = useState('');
 
   useEffect(() => {
     const endpoint = isSuperAdmin ? '/dashboard/super-admin' : '/dashboard/admin';
@@ -48,21 +51,32 @@ export const AnalyticsReportsPage: React.FC = () => {
       .catch(() => null);
   }, [isSuperAdmin]);
 
-  // Automatically load the most recent saved summary + "covered till date" hint whenever scope changes
+  const loadSavedReports = async () => {
+    try {
+      const res = await apiRequest<{ items: any[] }>('/analytics/ai-summary/reports?limit=100');
+      setSavedReports(res.items);
+    } catch {
+      setSavedReports([]);
+    }
+  };
+
+  const visibleSavedReports = (showAllReports ? savedReports : savedReports.slice(0, 3)).filter((report) => {
+    if (!showAllReports || !reportSearch.trim()) return true;
+    const haystack = [
+      report.summary_id,
+      report.generated_at,
+      report.submissions_analyzed,
+      ...(report.equipment_covered || []),
+      report.summary?.executive_overview,
+      ...(report.summary?.common_advantages || []),
+      ...(report.summary?.recurring_disadvantages || []),
+    ].join(' ').toLowerCase();
+    return haystack.includes(reportSearch.trim().toLowerCase());
+  });
+
   useEffect(() => {
-    const qs = new URLSearchParams();
-    if (selectedDistId) qs.set('distribution_id', selectedDistId);
-    if (selectedCatId) qs.set('category_id', selectedCatId);
-    apiRequest(`/analytics/ai-summary/latest?${qs.toString()}`)
-      .then((res) => {
-        if (res && res.has_previous_summary) {
-          setAiResult(res);
-        } else {
-          setAiResult(null);
-        }
-      })
-      .catch(() => null);
-  }, [selectedDistId, selectedCatId]);
+    loadSavedReports();
+  }, [isSuperAdmin]);
 
   const handleGenerateAISummary = async () => {
     setAiLoading(true);
@@ -81,12 +95,53 @@ export const AnalyticsReportsPage: React.FC = () => {
         setAiError(res.message);
       } else {
         setAiResult(res);
+        await loadSavedReports();
       }
     } catch (err: any) {
       setAiError(err?.message || 'Failed to generate AI summary.');
     } finally {
       setAiLoading(false);
     }
+  };
+
+  const regenerateSavedReport = async (report: any) => {
+    setSelectedDistId(report.distribution_id || '');
+    setSelectedCatId(report.category_id || '');
+    setSummaryDateFrom(report.date_from || '');
+    setSummaryDateTo(report.date_to || '');
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const res = await apiRequest('/analytics/ai-summary', {
+        method: 'POST',
+        body: JSON.stringify({
+          distribution_id: report.distribution_id || null,
+          category_id: report.category_id || null,
+          date_from: report.date_from || null,
+          date_to: report.date_to || null,
+        }),
+      });
+      if (!res.summary && res.message) setAiError(res.message);
+      else {
+        setAiResult(res);
+        await loadSavedReports();
+      }
+    } catch (err: any) {
+      setAiError(err?.message || 'Failed to regenerate report.');
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const downloadCurrentReport = () => {
+    if (!aiResult) return;
+    const blob = new Blob([JSON.stringify(aiResult, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `feedback-report-${String(aiResult.generated_at || new Date().toISOString()).slice(0, 10)}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
   };
 
   const exportReport = (fmt: 'csv' | 'xlsx', statusOnly?: string) => {
@@ -110,7 +165,7 @@ export const AnalyticsReportsPage: React.FC = () => {
       <PageHeader
         breadcrumb={isSuperAdmin ? 'Super Admin • Platform Intelligence' : 'Formation Admin • Operational Reports'}
         title="Analytics & Structured Reports"
-        description="Quantitative completion analytics, classification breakdowns, pending item reports, and spreadsheet exports."
+        description="Quantitative completion analytics, class breakdowns, pending item reports, and spreadsheet exports."
         actions={
           <>
             <button onClick={() => exportReport('csv')} className="btn-secondary">
@@ -134,8 +189,8 @@ export const AnalyticsReportsPage: React.FC = () => {
               <h3 className="text-base font-bold text-ink">AI Feedback Summary</h3>
             </div>
             <p className="text-xs text-muted mt-0.5">
-              Filter by distribution, classification, or submission date range to synthesize
-              submitted evaluations.
+              Filter by distribution, class, or submission date range to synthesize
+              submitted evaluations. Generated reports are saved automatically in the report history.
             </p>
           </div>
           <button
@@ -145,7 +200,7 @@ export const AnalyticsReportsPage: React.FC = () => {
             className="btn-primary py-2 px-4 text-xs shrink-0"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            {aiLoading ? 'Synthesizing on GPU...' : 'Generate New Summary'}
+            {aiLoading ? 'Generating Report...' : 'Generate Report'}
           </button>
         </div>
 
@@ -168,13 +223,13 @@ export const AnalyticsReportsPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="label-text">Classification</label>
+            <label className="label-text">Class</label>
             <select
               value={selectedCatId}
               onChange={(e) => setSelectedCatId(e.target.value)}
               className="input-field py-1.5 text-xs"
             >
-              <option value="">All Classifications</option>
+              <option value="">All Classes</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -285,7 +340,12 @@ export const AnalyticsReportsPage: React.FC = () => {
                 Analyzed <strong className="text-ink">{aiResult.submissions_analyzed}</strong>{' '}
                 locked submissions ({(aiResult.equipment_covered || []).join(', ')})
               </span>
-              <span>Generated in {aiResult.elapsed_seconds}s</span>
+              <div className="flex items-center gap-3">
+                <span>Generated in {aiResult.elapsed_seconds}s</span>
+                <button type="button" onClick={downloadCurrentReport} className="inline-flex items-center gap-1 text-olive font-bold underline">
+                  <Download className="w-3.5 h-3.5" /> Save Report
+                </button>
+              </div>
             </div>
 
             <div className="p-3.5 rounded bg-subtle/50 border border-khakiborder">
@@ -342,6 +402,69 @@ export const AnalyticsReportsPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      <section className="card-surface p-5 mb-6">
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div>
+            <h3 className="text-base font-bold text-ink">Saved Reports</h3>
+            <p className="text-xs text-muted">Select a previous report to view it, or regenerate it with its original filters.</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShowAllReports((current) => !current);
+                setReportSearch('');
+              }}
+              className="btn-secondary py-2 px-3 text-xs"
+            >
+              {showAllReports ? 'Show 3 recent' : 'Search all reports'}
+            </button>
+            <button onClick={loadSavedReports} className="btn-secondary py-2 px-3 text-xs">Refresh history</button>
+          </div>
+        </div>
+        {showAllReports && savedReports.length > 0 && (
+          <div className="mb-3">
+            <input
+              type="search"
+              value={reportSearch}
+              onChange={(e) => setReportSearch(e.target.value)}
+              placeholder="Search report date, equipment, submission count, or summary..."
+              className="input-field"
+            />
+          </div>
+        )}
+        {savedReports.length === 0 ? (
+          <p className="text-sm text-muted">No reports have been generated yet.</p>
+        ) : visibleSavedReports.length === 0 ? (
+          <p className="text-sm text-muted">No saved reports match that search.</p>
+        ) : (
+          <div className="divide-y divide-khakiborder">
+            {visibleSavedReports.map((report) => (
+              <div key={report.summary_id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-2.5">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const saved = await apiRequest(`/analytics/ai-summary/reports/${report.summary_id}`);
+                    setAiResult(saved);
+                    setAiError(null);
+                  }}
+                  className="text-left text-sm font-semibold text-olive underline"
+                >
+                  Report generated {formatDateTime(report.generated_at)} · {report.submissions_analyzed} submissions
+                </button>
+                <button
+                  type="button"
+                  onClick={() => regenerateSavedReport(report)}
+                  className="btn-secondary py-1.5 px-3 text-xs"
+                >
+                  Use filters & regenerate
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Dedicated Export Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
@@ -449,10 +572,10 @@ export const AnalyticsReportsPage: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-6 card-surface p-5">
               <h3 className="text-sm font-bold text-ink">
-                Equipment Classification Collection Progress
+                Equipment Class Collection Progress
               </h3>
               <p className="text-xs text-muted mb-4">
-                Submitted vs pending assessments grouped by classification
+                Submitted vs pending assessments grouped by class
               </p>
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
@@ -545,7 +668,7 @@ export const AnalyticsReportsPage: React.FC = () => {
                   <tr>
                     <th className="py-3 px-4">Reference</th>
                     <th className="py-3 px-4">Equipment</th>
-                    <th className="py-3 px-4">Classification</th>
+                    <th className="py-3 px-4">Class</th>
                     <th className="py-3 px-4">Total Qty</th>
                     <th className="py-3 px-4">Submitted</th>
                     <th className="py-3 px-4">Pending</th>

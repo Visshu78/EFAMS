@@ -52,7 +52,9 @@ def _sanitize_prefix(prefix: Optional[str], equipment_name: str) -> str:
 
 def _validate_admin_owns_user(db: Session, admin_id: str, user_id: str) -> User:
     u = db.get(User, user_id)
-    if not u or u.role != UserRole.USER.value or u.created_by_admin_id != admin_id:
+    is_self_admin = bool(u and u.id == admin_id and u.role == UserRole.ADMIN.value)
+    is_owned_user = bool(u and u.role == UserRole.USER.value and u.created_by_admin_id == admin_id)
+    if not u or not (is_self_admin or is_owned_user):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Assigned user '{user_id}' does not belong to your Admin account.",

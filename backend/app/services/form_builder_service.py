@@ -283,10 +283,16 @@ def validate_and_normalize_schema(schema_doc: FormSchemaDocument) -> Dict[str, A
                     detail=f"Section '{sec['title']}' must contain at least one configurable field.",
                 )
             for f in sec["fields"]:
-                if f["field_type"] in ("dropdown", "radio") and len([o for o in f.get("options", []) if o.strip()]) == 0:
+                clean_opts = [o.strip() for o in f.get("options", []) if o.strip()]
+                if f["field_type"] in ("dropdown", "radio") and len(clean_opts) == 0:
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail=f"Field '{f['label']}' ({f['field_type']}) requires at least one option.",
+                    )
+                if f["field_type"] == "binary" and len(clean_opts) != 2:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Binary field '{f['label']}' requires exactly 2 option labels.",
                     )
         elif kind == "DYNAMIC_TABLE":
             if len(sec.get("columns", [])) == 0:

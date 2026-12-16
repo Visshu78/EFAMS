@@ -21,8 +21,8 @@ const ACTION_LABELS: Record<string, string> = {
   FORM_TEMPLATE_CREATED: 'Created new form',
   FORM_TEMPLATE_UPDATED: 'Saved form draft',
   FORM_TEMPLATE_PUBLISHED: 'Published form version',
-  CATEGORY_CREATED: 'Created equipment classification',
-  CATEGORY_UPDATED: 'Updated equipment classification',
+  CATEGORY_CREATED: 'Created equipment class',
+  CATEGORY_UPDATED: 'Updated equipment class',
   DISTRIBUTION_CREATED: 'Created equipment distribution',
   DISTRIBUTION_STATUS_CHANGED: 'Updated distribution status',
   EQUIPMENT_BULK_ASSIGNED: 'Assigned equipment units to user',
@@ -156,13 +156,13 @@ export const ActivityLogsPage: React.FC = () => {
 export const ProfilePage: React.FC = () => {
   const { user, refreshProfile } = useAuth();
   const [fullName, setFullName] = useState(user?.full_name || '');
-  const [email, setEmail] = useState(user?.email || '');
   const [contactInfo, setContactInfo] = useState(user?.contact_info || '');
   const [unitDesignation, setUnitDesignation] = useState(user?.unit_designation || '');
   const [sessions, setSessions] = useState<any[]>([]);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const loadSessions = () => {
@@ -182,7 +182,6 @@ export const ProfilePage: React.FC = () => {
         method: 'PUT',
         body: JSON.stringify({
           full_name: fullName,
-          email,
           contact_info: contactInfo,
           unit_designation: unitDesignation,
         }),
@@ -196,6 +195,15 @@ export const ProfilePage: React.FC = () => {
 
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
+    setMsg(null);
+    if (newPassword.length < 8) {
+      setMsg({ type: 'err', text: 'New password must be at least 8 characters long.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setMsg({ type: 'err', text: 'New password and retyped password do not match.' });
+      return;
+    }
     try {
       await apiRequest('/auth/change-password', {
         method: 'POST',
@@ -206,6 +214,7 @@ export const ProfilePage: React.FC = () => {
       });
       setCurrentPassword('');
       setNewPassword('');
+      setConfirmPassword('');
       loadSessions();
       setMsg({ type: 'ok', text: 'Password updated and other active sessions revoked.' });
     } catch (err) {
@@ -269,25 +278,14 @@ export const ProfilePage: React.FC = () => {
               className="input-field"
             />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="label-text">Email</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="input-field"
-              />
-            </div>
-            <div>
-              <label className="label-text">Contact / ASCON</label>
-              <input
-                type="text"
-                value={contactInfo}
-                onChange={(e) => setContactInfo(e.target.value)}
-                className="input-field"
-              />
-            </div>
+          <div>
+            <label className="label-text">Contact / ASCON</label>
+            <input
+              type="text"
+              value={contactInfo}
+              onChange={(e) => setContactInfo(e.target.value)}
+              className="input-field"
+            />
           </div>
           <button type="submit" className="btn-primary">
             Save Profile Details
@@ -320,7 +318,25 @@ export const ProfilePage: React.FC = () => {
                 className="input-field"
               />
             </div>
-            <button type="submit" className="btn-primary">
+            <div>
+              <label className="label-text">Retype New Password</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="input-field"
+              />
+              {confirmPassword && newPassword !== confirmPassword && (
+                <p className="text-xs text-crimson mt-1">Passwords do not match.</p>
+              )}
+            </div>
+            <button
+              type="submit"
+              disabled={Boolean(confirmPassword && newPassword !== confirmPassword)}
+              className="btn-primary disabled:opacity-50"
+            >
               Update Password
             </button>
           </form>

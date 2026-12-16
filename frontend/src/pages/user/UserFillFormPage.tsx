@@ -12,14 +12,17 @@ import {
   ScanLine,
   Send,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { apiRequest, ApiError, downloadAuthenticatedReport } from '../../lib/api';
 import { DynamicFormRenderer } from '../../components/forms/DynamicFormRenderer';
 import { PageHeader, StatusBadge, formatDateTime } from '../../components/ui/SharedComponents';
 import { FormSchemaDocument, FormSectionConfig } from '../../types/models';
 
 export const UserFillFormPage: React.FC = () => {
+  const { user } = useAuth();
   const { formId } = useParams<{ formId: string }>();
   const navigate = useNavigate();
+  const backPath = user?.role === 'ADMIN' ? '/admin/my-forms' : '/user/dashboard';
 
   const [formContext, setFormContext] = useState<any | null>(null);
   const [sectionsState, setSectionsState] = useState<Record<string, any>>({});
@@ -223,7 +226,7 @@ export const UserFillFormPage: React.FC = () => {
     <div className="max-w-4xl mx-auto">
       <div className="mb-3">
         <button
-          onClick={() => navigate('/user/dashboard')}
+          onClick={() => navigate(backPath)}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-ink"
         >
           <ArrowLeft className="w-3.5 h-3.5" />

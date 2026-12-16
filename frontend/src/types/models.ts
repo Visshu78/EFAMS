@@ -9,6 +9,7 @@ export interface UserSummary {
   unit_designation?: string | null;
   role: UserRole;
   created_by_admin_id?: string | null;
+  parent_user_id?: string | null;
   owning_admin_name?: string | null;
   is_active: boolean;
   must_change_password?: boolean;
@@ -23,7 +24,8 @@ export type FieldType =
   | 'date'
   | 'month_year'
   | 'dropdown'
-  | 'radio';
+  | 'radio'
+  | 'binary';
 
 export type CellInputType = 'short_text' | 'long_text' | 'number' | 'dropdown';
 export type SectionKind = 'FIELD_GROUP' | 'LONG_TEXT' | 'DYNAMIC_TABLE' | 'RATING_MATRIX';

@@ -237,6 +237,32 @@ export const LoginPage: React.FC = () => {
                         Fill
                       </button>
                     </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-ink">Sub-User (Signals):</span>{' '}
+                        <code className="text-muted">sub_sig1_a</code>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => quickFill('sub_sig1_a', 'User@2026!')}
+                        className="px-2 py-0.5 rounded bg-sage-bg text-sage-text font-semibold border border-olive/30 hover:bg-olive hover:text-white transition-colors"
+                      >
+                        Fill
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-ink">Sub-User (Infantry):</span>{' '}
+                        <code className="text-muted">sub_inf1_a</code>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => quickFill('sub_inf1_a', 'User@2026!')}
+                        className="px-2 py-0.5 rounded bg-sage-bg text-sage-text font-semibold border border-olive/30 hover:bg-olive hover:text-white transition-colors"
+                      >
+                        Fill
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

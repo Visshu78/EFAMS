@@ -25,6 +25,7 @@ class UserSummaryOut(BaseModel):
     unit_designation: Optional[str] = None
     role: str
     created_by_admin_id: Optional[str] = None
+    parent_user_id: Optional[str] = None
     owning_admin_name: Optional[str] = None
     is_active: bool
     must_change_password: bool = False
@@ -84,6 +85,8 @@ class CreateAccountRequest(BaseModel):
     unit_designation: Optional[str] = Field(default=None, max_length=160)
     password: str = Field(..., min_length=8, max_length=128)
     is_active: bool = True
+    admin_id: Optional[str] = None
+    parent_user_id: Optional[str] = None
 
     @field_validator("email")
     @classmethod
@@ -124,6 +127,7 @@ FieldTypeLiteral = Literal[
     "month_year",
     "dropdown",
     "radio",
+    "binary",
 ]
 
 CellInputTypeLiteral = Literal[

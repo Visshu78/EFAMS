@@ -35,6 +35,7 @@ def serialize_user_summary(db: Session, user: User) -> UserSummaryOut:
         unit_designation=user.unit_designation,
         role=user.role,
         created_by_admin_id=user.created_by_admin_id,
+        parent_user_id=user.parent_user_id,
         owning_admin_name=owning_admin_name,
         is_active=user.is_active,
         must_change_password=bool(user.must_change_password),
