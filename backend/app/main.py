@@ -23,6 +23,11 @@ async def lifespan(app: FastAPI):
             connection.execute(text("ALTER TABLE users ADD COLUMN parent_user_id VARCHAR(36)"))
     with SessionLocal() as db:
         initialize_database_seed(db)
+    # Pre-warm local GPU model in background so first OCR/Summary upload starts immediately (skipped in pytest/CPU)
+    if settings.PREWARM_AI_ON_STARTUP and "PYTEST_CURRENT_TEST" not in os.environ:
+        from app.services.ai_engine_service import gemma_runtime
+
+        gemma_runtime.warmup_async()
     yield
 
 

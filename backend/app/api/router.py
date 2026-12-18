@@ -781,6 +781,7 @@ async def extract_uploaded_handwritten_scan(
     principal: PrincipalContext = Depends(require_roles(UserRole.USER, UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ):
+    from starlette.concurrency import run_in_threadpool
     from app.services.ai_engine_service import extract_handwritten_scan_to_sections
 
     ctx = submission_service.get_feedback_form_for_filling(db, principal, feedback_form_id)
@@ -801,7 +802,8 @@ async def extract_uploaded_handwritten_scan(
         "version_number": str(ctx["template_version"]["version_number"]),
     }
 
-    result = extract_handwritten_scan_to_sections(
+    result = await run_in_threadpool(
+        extract_handwritten_scan_to_sections,
         schema_json=ctx["template_version"]["schema_json"],
         meta=meta,
         file_bytes=raw_bytes,

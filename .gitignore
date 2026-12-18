@@ -1,6 +1,8 @@
 # Python / Backend
 .venv/
 backend/.venv/
+backend/llama_bin/
+backend/models_gguf/
 __pycache__/
 *.py[cod]
 .pytest_cache/

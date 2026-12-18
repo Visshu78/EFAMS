@@ -1,6 +1,8 @@
 .git
 .venv
 backend/.venv
+backend/llama_bin
+backend/models_gguf
 backend/__pycache__
 backend/**/__pycache__
 backend/.pytest_cache

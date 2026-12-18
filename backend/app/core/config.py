@@ -21,6 +21,12 @@ class Settings(BaseSettings):
     INITIAL_SUPERADMIN_FULLNAME: str = "HQ Central Command - Super Admin"
     SEED_DEMO_DATA: bool = True
 
+    # Optional fast local llama.cpp (llama-server) or HQ vLLM OpenAI-compatible endpoint
+    # e.g. http://127.0.0.1:8081 (runs Gemma 3 GGUF Q4_K_M at 50-75 tok/s, ~10-15s/form)
+    LLM_ENDPOINT_URL: str = ""
+    LLM_MODEL_NAME: str = "gemma-3-4b-it"
+    PREWARM_AI_ON_STARTUP: bool = True
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

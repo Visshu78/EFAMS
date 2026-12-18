@@ -10,12 +10,15 @@ Features:
    - Auto-unloads weights & calls torch.cuda.empty_cache() after idle timeout.
 """
 
+import base64
 import gc
+import io
 import json
 import os
 import re
 import threading
 import time
+import urllib.request
 from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -61,9 +64,9 @@ DEFAULT_LOCAL_MODEL_ID = "unsloth/gemma-3-4b-it-bnb-4bit"
 
 
 class LocalGemma3Runtime:
-    """Thread-safe, auto-unloading local CUDA inference manager for Gemma 3 4B (4-bit)."""
+    """Thread-safe local CUDA inference manager (supports fast llama-server/vLLM HTTP or pre-warmed PyTorch)."""
 
-    def __init__(self, model_id: str = DEFAULT_LOCAL_MODEL_ID, idle_unload_sec: int = 240):
+    def __init__(self, model_id: str = DEFAULT_LOCAL_MODEL_ID, idle_unload_sec: int = 1800):
         self.model_id = model_id
         self.idle_unload_sec = idle_unload_sec
         self._lock = threading.Lock()
@@ -71,6 +74,28 @@ class LocalGemma3Runtime:
         self._processor = None
         self._last_used = 0.0
         self._device = "cpu"
+        self._warming = False
+
+    def warmup_async(self) -> None:
+        """Pre-loads Gemma 3 into GPU VRAM in a background thread at server startup so uploads start instantly."""
+        if settings.LLM_ENDPOINT_URL or self._model is not None or self._warming:
+            return
+
+        def _bg_load() -> None:
+            self._warming = True
+            try:
+                import torch
+
+                if not torch.cuda.is_available():
+                    return
+                with self._lock:
+                    self._ensure_loaded()
+            except Exception:
+                pass
+            finally:
+                self._warming = False
+
+        threading.Thread(target=_bg_load, name="gemma3-gpu-prewarm", daemon=True).start()
 
     def _ensure_loaded(self) -> None:
         if self._model is not None and self._processor is not None:
@@ -160,12 +185,47 @@ class LocalGemma3Runtime:
             pass
         return info
 
+    def _generate_via_http(
+        self,
+        prompt: str,
+        image: Optional[Image.Image],
+        max_new_tokens: int,
+    ) -> Tuple[str, float]:
+        """Calls a warm local llama-server (llama.cpp CUDA) or HQ vLLM /v1/chat/completions endpoint."""
+        t0 = time.perf_counter()
+        content: List[Dict[str, Any]] = []
+        if image is not None:
+            buf = io.BytesIO()
+            image.convert("RGB").save(buf, format="JPEG", quality=88)
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+            content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
+        content.append({"type": "text", "text": prompt})
+
+        body = json.dumps(
+            {
+                "model": settings.LLM_MODEL_NAME or "gemma-3-4b-it",
+                "messages": [{"role": "user", "content": content}],
+                "max_tokens": max_new_tokens,
+                "temperature": 0.0,
+                "response_format": {"type": "json_object"},
+            }
+        ).encode("utf-8")
+        url = settings.LLM_ENDPOINT_URL.rstrip("/") + "/v1/chat/completions"
+        req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        text = payload["choices"][0]["message"]["content"].strip()
+        return text, round(time.perf_counter() - t0, 2)
+
     def generate(
         self,
         prompt: str,
         image: Optional[Image.Image] = None,
         max_new_tokens: int = 512,
     ) -> Tuple[str, float]:
+        if settings.LLM_ENDPOINT_URL:
+            return self._generate_via_http(prompt=prompt, image=image, max_new_tokens=max_new_tokens)
+
         import torch
 
         with self._lock:
@@ -199,6 +259,8 @@ class LocalGemma3Runtime:
                     **inputs,
                     max_new_tokens=max_new_tokens,
                     do_sample=False,
+                    use_cache=True,
+                    repetition_penalty=1.08,
                 )
             gen_ids = generation[0][input_len:]
             decoded = self._processor.decode(gen_ids, skip_special_tokens=True).strip()
@@ -239,18 +301,249 @@ def _match_closest_option(extracted: str, options: List[str]) -> str:
     if not extracted or not options:
         return extracted
     low = extracted.strip().lower()
+    # 1. Exact match
     for opt in options:
         if opt.lower() == low:
             return opt
+    # 2. Direct substring match
     for opt in options:
         if low in opt.lower() or opt.lower() in low:
             return opt
-    return extracted.strip()
+    # 3. Common domain synonyms (e.g., "Medium" -> "Moderate", "Plain" -> "Plains / Semi-Arid")
+    synonym_map = {
+        "medium": "moderate",
+        "med": "moderate",
+        "avg": "moderate",
+        "normal": "moderate",
+        "urgent": "critical",
+        "severe": "critical",
+        "minor": "low",
+        "plain": "plains",
+        "mountain": "mountainous",
+        "arid": "semi-arid",
+        "hot": "heat",
+        "humid": "jungle",
+    }
+    raw_tokens = [t for t in re.findall(r"[a-z0-9]+", low) if len(t) >= 2]
+    expanded_tokens = set(raw_tokens)
+    for t in raw_tokens:
+        if t in synonym_map:
+            expanded_tokens.add(synonym_map[t])
+
+    best_opt = ""
+    best_score = 0
+    for opt in options:
+        opt_tokens = set(re.findall(r"[a-z0-9]+", opt.lower()))
+        score = 0
+        for tok in expanded_tokens:
+            if tok in opt_tokens:
+                score += 3
+            elif any(tok in ot or ot in tok for ot in opt_tokens if len(ot) >= 3):
+                score += 2
+        if score > best_score:
+            best_score = score
+            best_opt = opt
+    return best_opt if best_score > 0 else extracted.strip()
+
+
+def _normalize_month_year(val: str) -> str:
+    """Converts handwritten dates like 'August 2026', 'Aug 26', '08/2026' into HTML month input 'YYYY-MM'."""
+    if not val:
+        return ""
+    s = str(val).strip()
+    m_iso = re.search(r"\b(20\d{2})[-/.](\d{1,2})\b", s)
+    if m_iso:
+        yr, mo = int(m_iso.group(1)), int(m_iso.group(2))
+        if 1 <= mo <= 12:
+            return f"{yr:04d}-{mo:02d}"
+    m_rev = re.search(r"\b(\d{1,2})[-/.](20\d{2})\b", s)
+    if m_rev:
+        mo, yr = int(m_rev.group(1)), int(m_rev.group(2))
+        if 1 <= mo <= 12:
+            return f"{yr:04d}-{mo:02d}"
+    months = {
+        "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+        "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
+        "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+        "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+    }
+    low = s.lower()
+    yr_m = re.search(r"\b(20\d{2})\b", low)
+    if yr_m:
+        yr = int(yr_m.group(1))
+        for name, mo_num in months.items():
+            if re.search(rf"\b{name}\b", low):
+                return f"{yr:04d}-{mo_num:02d}"
+    return s
+
+
+def _normalize_extracted_sections(
+    schema_json: Dict[str, Any],
+    raw_sections: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Post-processes OCR values so month_year, number, dropdown/radio/binary, and table cells match UI inputs."""
+    normalized: Dict[str, Any] = {}
+    for sec in schema_json.get("sections", []):
+        sid = sec["id"]
+        kind = sec["kind"]
+        sdata = raw_sections.get(sid)
+        if not sdata:
+            continue
+
+        if kind == "FIELD_GROUP" and isinstance(sdata, dict):
+            out_f: Dict[str, Any] = {}
+            for fld in sec.get("fields", []):
+                fid = fld["id"]
+                val = str(sdata.get(fid, "") or "").strip()
+                if not val:
+                    continue
+                ft = fld.get("field_type")
+                if ft == "month_year":
+                    val = _normalize_month_year(val)
+                elif ft == "number":
+                    num_m = re.search(r"-?\d+(?:\.\d+)?", val)
+                    if num_m:
+                        val = num_m.group(0)
+                elif ft in ("dropdown", "radio", "binary") and fld.get("options"):
+                    val = _match_closest_option(val, fld["options"])
+                out_f[fid] = val
+            if out_f:
+                normalized[sid] = out_f
+
+        elif kind == "LONG_TEXT":
+            txt = sdata.get("text", "") if isinstance(sdata, dict) else str(sdata or "")
+            txt = str(txt or "").strip()
+            if txt:
+                normalized[sid] = {"text": txt}
+
+        elif kind == "DYNAMIC_TABLE" and isinstance(sdata, dict):
+            raw_cells = sdata.get("cells") if isinstance(sdata.get("cells"), dict) else sdata
+            cols_by_id = {c["id"]: c for c in sec.get("columns", [])}
+            out_cells: Dict[str, Dict[str, Any]] = {}
+            for rid, row_obj in raw_cells.items():
+                if not isinstance(row_obj, dict):
+                    continue
+                clean_row: Dict[str, Any] = {}
+                for cid, cval in row_obj.items():
+                    sval = str(cval or "").strip()
+                    if not sval:
+                        continue
+                    col_cfg = cols_by_id.get(cid)
+                    if col_cfg:
+                        if col_cfg.get("input_type") == "dropdown" and col_cfg.get("options"):
+                            sval = _match_closest_option(sval, col_cfg["options"])
+                        elif col_cfg.get("input_type") == "number":
+                            nm = re.search(r"-?\d+(?:\.\d+)?", sval)
+                            if nm:
+                                sval = nm.group(0)
+                    clean_row[cid] = sval
+                if clean_row:
+                    out_cells[rid] = clean_row
+            if out_cells:
+                normalized[sid] = {"cells": out_cells}
+
+        elif kind == "RATING_MATRIX" and isinstance(sdata, dict):
+            raw_ratings = sdata.get("ratings") if isinstance(sdata.get("ratings"), dict) else sdata
+            out_r: Dict[str, int] = {}
+            for pid, rval in raw_ratings.items():
+                try:
+                    ival = int(str(rval).strip())
+                    if 1 <= ival <= 5:
+                        out_r[pid] = ival
+                except (ValueError, TypeError):
+                    continue
+            if out_r:
+                normalized[sid] = {"ratings": out_r}
+
+    return normalized
 
 
 # =====================================================================
 # TASK 1: HANDWRITTEN SCAN EXTRACTION -> STRUCTURED FORM JSON
 # =====================================================================
+
+def _detect_printed_table_boxes(pil_img: Image.Image) -> List[Dict[str, Any]]:
+    """
+    Uses OpenCV morphological horizontal/vertical line detection to locate printed
+    DYNAMIC_TABLE grids on phone photos (even when corner fiducials are cropped out).
+    Returns list of dicts sorted top-to-bottom:
+      {"x": int, "y": int, "w": int, "h": int, "vx": List[int], "hy": List[int]}
+    """
+    import cv2
+    import numpy as np
+
+    rgb = np.array(pil_img.convert("RGB"))
+    h, w = rgb.shape[:2]
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    bw = cv2.adaptiveThreshold(~gray, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY, 25, -10)
+
+    # Shorter kernels tolerate 2-3 deg camera tilt cleanly
+    hk = cv2.getStructuringElement(cv2.MORPH_RECT, (max(25, w // 22), 1))
+    vk = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(25, h // 32)))
+    horiz = cv2.morphologyEx(bw, cv2.MORPH_OPEN, hk)
+    vert = cv2.morphologyEx(bw, cv2.MORPH_OPEN, vk)
+
+    grid = cv2.dilate(cv2.bitwise_or(horiz, vert), np.ones((3, 3), np.uint8))
+    contours, _ = cv2.findContours(grid, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+    def _line_centers(mask: np.ndarray, offset: int, min_gap: int = 18) -> List[int]:
+        pts: List[int] = []
+        in_run = False
+        start = 0
+        for i, val in enumerate(mask):
+            if val and not in_run:
+                in_run = True
+                start = i
+            elif not val and in_run:
+                in_run = False
+                pts.append(offset + (start + i - 1) // 2)
+        if in_run:
+            pts.append(offset + (start + len(mask) - 1) // 2)
+        merged: List[int] = []
+        for p in pts:
+            if not merged or p - merged[-1] > min_gap:
+                merged.append(p)
+            else:
+                merged[-1] = (merged[-1] + p) // 2
+        return merged
+
+    tables: List[Dict[str, Any]] = []
+    for cnt in contours:
+        x, y, cw, ch = cv2.boundingRect(cnt)
+        if cw > w * 0.55 and h * 0.08 < ch < h * 0.45:
+            sub_v = vert[y : y + ch, x : x + cw]
+            sub_h = horiz[y : y + ch, x : x + cw]
+            v_mask = (sub_v > 0).sum(axis=0) > (ch * 0.35)
+            h_mask = (sub_h > 0).sum(axis=1) > (cw * 0.35)
+            vx = _line_centers(v_mask, x)
+            hy = _line_centers(h_mask, y)
+            # Require at least 2 internal vertical dividers (distinguishes table from LONG_TEXT box)
+            internal_v = [px for px in vx if x + cw * 0.12 < px < x + cw * 0.88]
+            if len(internal_v) >= 2:
+                tables.append({"x": x, "y": y, "w": cw, "h": ch, "vx": vx, "hy": hy})
+
+    tables.sort(key=lambda t: t["y"])
+    return tables
+
+
+def _snap_boundaries(
+    expected: List[int],
+    detected: List[int],
+    tol_px: int,
+) -> List[int]:
+    """Snaps each canonical row/column boundary to the nearest detected OpenCV grid line within tolerance."""
+    snapped: List[int] = []
+    for exp in expected:
+        best = exp
+        best_dist = tol_px + 1
+        for d in detected:
+            dist = abs(d - exp)
+            if dist < best_dist:
+                best_dist = dist
+                best = d
+        snapped.append(best)
+    return snapped
+
 
 def extract_handwritten_scan_to_sections(
     schema_json: Dict[str, Any],
@@ -306,20 +599,22 @@ def extract_handwritten_scan_to_sections(
                 all_tag_map[tag] = z
 
         if all_crops_with_tags:
-            # Fit up to 28 cropped boxes onto a single composite strip -> 1 GPU forward pass per form!
+            # Fit up to 14 cropped boxes per composite strip so output JSON never truncates
             parsed_all: Dict[str, str] = {}
-            chunk_size = 28
+            chunk_size = 14
             for c_start in range(0, len(all_crops_with_tags), chunk_size):
                 chunk = all_crops_with_tags[c_start : c_start + chunk_size]
                 strip_img = compose_labeled_section_strip(chunk)
                 tag_list = ", ".join(f'"{t}"' for t, _, _ in chunk)
                 prompt = (
-                    "Transcribe the exact handwritten text shown next to each bracketed number "
-                    f"({tag_list}) in the image.\n"
-                    "Return ONLY a flat JSON object mapping each number string to its exact text, "
+                    "Transcribe the handwritten text shown next to each bracketed number "
+                    f"({tag_list}) in this military equipment evaluation form.\n"
+                    "Auto-correct obvious handwriting/spelling ambiguities using technical military context "
+                    "while preserving exact numbers, dates, and intended meaning.\n"
+                    "Return ONLY a flat JSON object mapping each number string to its clean text, "
                     'for example: {"1": "text one", "2": "text two"}. Do not add commentary.'
                 )
-                raw_out, _ = gemma_runtime.generate(prompt=prompt, image=strip_img, max_new_tokens=360)
+                raw_out, _ = gemma_runtime.generate(prompt=prompt, image=strip_img, max_new_tokens=600)
                 chunk_parsed = _parse_json_from_model_output(raw_out)
                 for k, v in chunk_parsed.items():
                     clean_k = str(k).strip("[] ")
@@ -331,15 +626,8 @@ def extract_handwritten_scan_to_sections(
                 if not sec_cfg:
                     continue
                 val = parsed_all.get(tag, "")
-                if z.get("options"):
-                    val = _match_closest_option(val, z["options"])
-
                 kind = sec_cfg["kind"]
                 if kind == "FIELD_GROUP":
-                    if z.get("field_type") == "number":
-                        num_m = re.search(r"-?\d+(?:\.\d+)?", val)
-                        if num_m:
-                            val = num_m.group(0)
                     extracted_sections.setdefault(sec_id, {})[z["field_id"]] = val
                 elif kind == "LONG_TEXT":
                     extracted_sections[sec_id] = {"text": val}
@@ -348,30 +636,226 @@ def extract_handwritten_scan_to_sections(
                     cells_obj.setdefault(z["row_id"], {})[z["col_id"]] = val
 
     else:
-        # --- FALLBACK MODE: Arbitrary Un-Marked Pre-Printed Form Photo/Scan ---
-        # Instructs Gemma 3 explicitly which headings are pre-printed so it extracts ONLY filled answers.
-        first_img = raw_pages[0]
-        schema_summary = []
+        # --- FALLBACK MODE: Phone Photo / Un-Marked Scan (e.g., cropped corner fiducials) ---
+        # Resize to 1280px max side (keeps small handwritten digits like '25' crisp while fast on CUDA)
+        first_img = raw_pages[0].copy()
+        if max(first_img.size) > 1280:
+            first_img.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
+
+        # Pass A: FIELD_GROUP, LONG_TEXT, and RATING_MATRIX sections
+        non_table_template: Dict[str, Any] = {}
+        non_table_guide: List[Dict[str, Any]] = []
         for s in schema_json.get("sections", []):
             if s["kind"] == "FIELD_GROUP":
-                f_desc = {f["id"]: f["label"] for f in s.get("fields", [])}
-                schema_summary.append({"section_id": s["id"], "kind": "FIELD_GROUP", "preprinted_labels": f_desc})
+                non_table_template[s["id"]] = {f["id"]: "" for f in s.get("fields", [])}
+                non_table_guide.append(
+                    {
+                        "id": s["id"],
+                        "title": s["title"],
+                        "fields": [
+                            {
+                                "id": f["id"],
+                                "label": f["label"],
+                                "type": f["field_type"],
+                                **({"opts": f["options"]} if f.get("options") else {}),
+                            }
+                            for f in s.get("fields", [])
+                        ],
+                    }
+                )
             elif s["kind"] == "LONG_TEXT":
-                schema_summary.append({"section_id": s["id"], "kind": "LONG_TEXT", "preprinted_heading": s["title"]})
+                non_table_template[s["id"]] = {"text": ""}
+                non_table_guide.append({"id": s["id"], "title": s["title"]})
             elif s["kind"] == "RATING_MATRIX":
-                p_desc = {p["id"]: p["label"] for p in s.get("parameters", [])}
-                schema_summary.append({"section_id": s["id"], "kind": "RATING_MATRIX", "parameters_1_to_5": p_desc})
+                non_table_template[s["id"]] = {"ratings": {p["id"]: None for p in s.get("parameters", [])}}
+                non_table_guide.append(
+                    {
+                        "id": s["id"],
+                        "title": s["title"],
+                        "ratings_1_to_5": {p["id"]: p["label"] for p in s.get("parameters", [])},
+                    }
+                )
 
-        prompt = (
-            "You are reading a scanned equipment feedback form that has pre-printed headings and handwritten user answers.\n"
-            "IGNORE the pre-printed headings/labels and extract ONLY the user's filled/handwritten answers into JSON "
-            "matching this exact structure: {\"sections\": { ... }}.\n"
-            f"Form Schema:\n{json.dumps(schema_summary, indent=2)}\n"
-            "Return ONLY valid JSON."
-        )
-        raw_out, _ = gemma_runtime.generate(prompt=prompt, image=first_img, max_new_tokens=700)
-        parsed = _parse_json_from_model_output(raw_out)
-        extracted_sections = parsed.get("sections", parsed)
+        if non_table_guide:
+            prompt_a = (
+                "Read this handwritten military equipment feedback form photo. Ignore pre-printed headings; extract ONLY handwritten answers.\n"
+                "Auto-correct obvious handwriting/spelling ambiguities using military equipment context while keeping EXACT handwritten numbers (e.g. '25', '30'), dates, and intended meaning.\n"
+                "Rules: month_year -> YYYY-MM (e.g. 'August 2026' -> '2026-08', '2 July 2026' -> '2026-07'); opts -> pick closest option; ratings -> 1-5 only if marked else null.\n"
+                f"Guide:{json.dumps(non_table_guide, separators=(',', ':'))}\n"
+                f"Return ONLY valid JSON matching:{json.dumps(non_table_template, separators=(',', ':'))}"
+            )
+            raw_a, _ = gemma_runtime.generate(prompt=prompt_a, image=first_img, max_new_tokens=520)
+            parsed_a = _parse_json_from_model_output(raw_a)
+            if isinstance(parsed_a.get("sections"), dict):
+                parsed_a = parsed_a["sections"]
+            extracted_sections.update(parsed_a)
+
+        # Pass B: Each DYNAMIC_TABLE section — use OpenCV grid box isolation + cell-by-cell labeled strip!
+        # Isolating every cell into its own numbered row prevents adjacent columns from merging
+        # (even when handwriting slightly crosses borders) and eliminates bleed from adjacent sections.
+        import numpy as np
+        from app.services.printable_form_service import PAGE_H as _CANON_PAGE_H
+
+        detected_tables_cache: Dict[int, List[Dict[str, Any]]] = {}
+
+        for s in schema_json.get("sections", []):
+            if s["kind"] != "DYNAMIC_TABLE":
+                continue
+            rows = s.get("rows", [])
+            cols = s.get("columns", [])
+            sec_zones = [z for z in zones if z.get("section_id") == s["id"] and z.get("zone_type") == "TABLE_CELL"]
+
+            target_page_idx = 0
+            src_page = raw_pages[0]
+            if sec_zones:
+                target_page_idx = sec_zones[0]["page"]
+                if target_page_idx < len(raw_pages):
+                    src_page = raw_pages[target_page_idx]
+            pw, ph = src_page.size
+
+            # Try OpenCV grid-box cell isolation for structured (fixed-row) tables
+            matched_box = None
+            if rows and cols and sec_zones:
+                if target_page_idx not in detected_tables_cache:
+                    detected_tables_cache[target_page_idx] = _detect_printed_table_boxes(src_page)
+                canon_y_center = (
+                    min(z["bbox"][1] for z in sec_zones) + max(z["bbox"][3] for z in sec_zones)
+                ) / (2.0 * _CANON_PAGE_H)
+                best_dist = 0.20
+                for tb in detected_tables_cache[target_page_idx]:
+                    tb_center = (tb["y"] + tb["h"] / 2.0) / float(ph)
+                    dist = abs(tb_center - canon_y_center)
+                    if dist < best_dist:
+                        best_dist = dist
+                        matched_box = tb
+
+            if matched_box and rows and cols:
+                tx, ty, tw, th = matched_box["x"], matched_box["y"], matched_box["w"], matched_box["h"]
+                n_rows = len(rows)
+                n_cols = len(cols)
+                # Canonical proportions from printable_form_service: header=42, row=74, row_lbl=25% width
+                total_w_h = 42.0 + n_rows * 74.0
+                exp_ys = [ty, ty + int(th * (42.0 / total_w_h))] + [
+                    ty + int(th * ((42.0 + (r_i + 1) * 74.0) / total_w_h)) for r_i in range(n_rows)
+                ]
+                exp_xs = [tx, tx + int(tw * 0.25)] + [
+                    tx + int(tw * (0.25 + 0.75 * (c_i + 1) / float(n_cols))) for c_i in range(n_cols)
+                ]
+                row_ys = _snap_boundaries(exp_ys, matched_box["hy"], tol_px=max(12, int(th * 0.06)))
+                col_xs = _snap_boundaries(exp_xs, matched_box["vx"], tol_px=max(14, int(tw * 0.045)))
+
+                src_rgb = np.array(src_page.convert("RGB"))
+                cell_crops_with_tags: List[Tuple[str, str, Any]] = []
+                tag_meta: Dict[str, Tuple[str, str]] = {}
+                cell_guide: Dict[str, str] = {}
+                tag_idx = 1
+
+                for r_i, row in enumerate(rows):
+                    cy1 = row_ys[r_i + 1]
+                    cy2 = row_ys[r_i + 2]
+                    for c_i, col in enumerate(cols):
+                        cx1 = col_xs[c_i + 1]
+                        cx2 = col_xs[c_i + 2]
+                        # Small +3px border tolerance so letters touching a grid line aren't clipped
+                        y1p = max(0, cy1 - 3)
+                        y2p = min(ph, cy2 + 4)
+                        x1p = max(0, cx1 - 3)
+                        x2p = min(pw, cx2 + 4)
+                        crop = src_rgb[y1p:y2p, x1p:x2p]
+                        if crop.size == 0:
+                            continue
+                        # Upscale small cell crops so cursive handwriting is crisp for Gemma 3
+                        ch_c, cw_c = crop.shape[:2]
+                        if ch_c < 76:
+                            scale = 84.0 / max(1, ch_c)
+                            crop_pil = Image.fromarray(crop).resize(
+                                (max(20, int(cw_c * scale)), max(20, int(ch_c * scale))),
+                                Image.Resampling.LANCZOS,
+                            )
+                            crop = np.array(crop_pil)
+                        tag = str(tag_idx)
+                        tag_idx += 1
+                        cell_crops_with_tags.append((tag, "", crop))
+                        tag_meta[tag] = (row["id"], col["id"])
+                        opt_hint = f" [opts:{'/'.join(col['options'])}]" if col.get("options") else ""
+                        cell_guide[tag] = f"{row['label']} | {col['header']}{opt_hint}"
+
+                if cell_crops_with_tags:
+                    # Chunk into <=6 cells per strip so the composite image stays compact/square
+                    # for Gemma 3's 896x896 vision encoder (prevents vertical squashing & tag drift).
+                    out_cells: Dict[str, Dict[str, str]] = {}
+                    cell_chunk_size = 6
+                    for c_start in range(0, len(cell_crops_with_tags), cell_chunk_size):
+                        chunk = cell_crops_with_tags[c_start : c_start + cell_chunk_size]
+                        chunk_tags = [t for t, _, _ in chunk]
+                        strip_img = compose_labeled_section_strip(chunk)
+                        skeleton_tags = {t: "" for t in chunk_tags}
+                        chunk_guide = {t: cell_guide[t] for t in chunk_tags}
+                        prompt_t = (
+                            f"Transcribe the handwritten text inside each numbered box ({', '.join(f'[{t}]' for t in chunk_tags)}) from table '{s['title']}'.\n"
+                            "Each box is ONE isolated table cell. Transcribe ONLY the handwriting inside that box; ignore tiny stray edge strokes.\n"
+                            "Auto-correct obvious cursive spelling/OCR ambiguities using the cell's row & column context without inventing facts.\n"
+                            "If a cell lists [opts:...], return the single closest matching option.\n"
+                            f"Context:{json.dumps(chunk_guide, separators=(',', ':'))}\n"
+                            f"Return ONLY valid JSON matching:{json.dumps(skeleton_tags, separators=(',', ':'))}"
+                        )
+                        raw_t, _ = gemma_runtime.generate(prompt=prompt_t, image=strip_img, max_new_tokens=420)
+                        parsed_t = _parse_json_from_model_output(raw_t)
+                        for k, v in parsed_t.items():
+                            ck = str(k).strip("[] ")
+                            if ck in tag_meta:
+                                rid, cid = tag_meta[ck]
+                                out_cells.setdefault(rid, {})[cid] = str(v or "").strip()
+                    if out_cells:
+                        extracted_sections[s["id"]] = {"cells": out_cells}
+                    continue
+
+            # Fallback for un-bordered or open-row tables: tight full-res vertical band crop
+            if rows:
+                table_skeleton = {
+                    "cells": {r["id"]: {c["id"]: "" for c in cols} for r in rows}
+                }
+                row_guide = {r["id"]: r["label"] for r in rows}
+            else:
+                first_hdr = (s.get("row_header_label") or "").strip()
+                col_keys = (["__row_label__"] if first_hdr else []) + [c["id"] for c in cols]
+                table_skeleton = {"cells": {"open_row_1": {k: "" for k in col_keys}}}
+                row_guide = {"open_row_1": "Row 1 (add open_row_2, open_row_3 if present)"}
+
+            if sec_zones:
+                y_min_frac = max(0.0, min(z["bbox"][1] for z in sec_zones) / _CANON_PAGE_H - 0.08)
+                y_max_frac = min(1.0, max(z["bbox"][3] for z in sec_zones) / _CANON_PAGE_H + 0.10)
+                table_crop = src_page.crop((0, int(ph * y_min_frac), pw, int(ph * y_max_frac)))
+                if max(table_crop.size) > 1344:
+                    table_crop.thumbnail((1344, 1344), Image.Resampling.LANCZOS)
+            else:
+                table_crop = first_img
+
+            col_guide = [
+                {
+                    "id": c["id"],
+                    "hdr": c["header"],
+                    **({"opts": c["options"]} if c.get("options") else {}),
+                }
+                for c in cols
+            ]
+            prompt_t = (
+                f"Look ONLY at the table '{s['title']}' in this high-resolution cropped photo of a handwritten military equipment form.\n"
+                "Read each row carefully from left to right and transcribe the handwritten text inside every cell faithfully.\n"
+                "Auto-correct obvious cursive spelling/OCR ambiguities using the row & column context without inventing facts.\n"
+                "For columns with opts, pick the closest matching option.\n"
+                f"Rows:{json.dumps(row_guide, separators=(',', ':'))}\n"
+                f"Cols:{json.dumps(col_guide, separators=(',', ':'))}\n"
+                f"Return ONLY valid JSON matching:{json.dumps(table_skeleton, separators=(',', ':'))}"
+            )
+            raw_t, _ = gemma_runtime.generate(prompt=prompt_t, image=table_crop, max_new_tokens=600)
+            parsed_t = _parse_json_from_model_output(raw_t)
+            if isinstance(parsed_t.get("cells"), dict):
+                extracted_sections[s["id"]] = {"cells": parsed_t["cells"]}
+            elif parsed_t:
+                extracted_sections[s["id"]] = {"cells": parsed_t}
+
+    extracted_sections = _normalize_extracted_sections(schema_json, extracted_sections)
 
     total_sec = round(time.perf_counter() - t_start, 2)
     return {
