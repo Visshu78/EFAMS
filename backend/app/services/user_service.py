@@ -213,7 +213,7 @@ def list_users_with_stats(
     stmt = select(User).where(User.role == UserRole.USER.value).order_by(User.created_at.desc())
 
     if principal.is_admin:
-        stmt = stmt.where(User.created_by_admin_id == principal.user_id)
+        stmt = stmt.where((User.created_by_admin_id == principal.user_id) | (User.created_by_admin_id.is_(None)))
     elif principal.is_super_admin and admin_filter_id:
         stmt = stmt.where(User.created_by_admin_id == admin_filter_id)
 
@@ -263,7 +263,11 @@ def list_users_with_stats(
                 "created_by_admin_id": u.created_by_admin_id,
                 "parent_user_id": u.parent_user_id,
                 "parent_user_name": (db.get(User, u.parent_user_id).full_name if u.parent_user_id and db.get(User, u.parent_user_id) else None),
-                "owning_admin_name": admin_names.get(u.created_by_admin_id or "", ""),
+                "owning_admin_name": (
+                    admin_names.get(u.created_by_admin_id or "", "")
+                    if u.created_by_admin_id
+                    else ("Shared Formation (All Admins)" if u.role == UserRole.USER.value else "")
+                ),
                 "created_at": u.created_at,
                 "updated_at": u.updated_at,
                 "stats": {

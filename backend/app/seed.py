@@ -27,6 +27,118 @@ from app.services import (
 settings = get_settings()
 
 
+def _seed_operational_org_accounts(db: Session) -> None:
+    """
+    Idempotently ensures operational Admins (GS OPS, GS BM, SIGS, ARTY, AAD),
+    shared Formation Users (Uttar Bharat, MB Area, 14 INF DIV, 50 (I) PARA BDE, MUPSA),
+    and Sub-Users under every top-level User exist.
+    """
+    org_admins = [
+        ("gs_ops", "GS OPS", "HQ Central Command - GS OPS"),
+        ("gs_bm", "GS BM", "HQ Central Command - GS BM"),
+        ("sigs", "SIGS", "HQ Central Command - SIGS"),
+        ("arty", "ARTY", "HQ Central Command - ARTY"),
+        ("aad", "AAD", "HQ Central Command - AAD"),
+    ]
+    org_users = [
+        ("uttar_bharat", "Uttar Bharat", "Uttar Bharat Area", "sub_ub"),
+        ("mb_area", "MB Area", "Madhya Bharat Area", "sub_mb"),
+        ("14_inf_div", "14 INF DIV", "14 Infantry Division", "sub_14inf"),
+        ("50_para_bde", "50 (I) PARA BDE", "50 (Independent) Parachute Brigade", "sub_50para"),
+        ("mupsa", "MUPSA", "MUPSA", "sub_mupsa"),
+    ]
+
+    changed = False
+    for uname, fname, unit in org_admins:
+        if not db.scalar(select(User).where(User.username == uname)):
+            db.add(
+                User(
+                    username=uname,
+                    full_name=fname,
+                    unit_designation=unit,
+                    password_hash=hash_password("Admin@2026!"),
+                    role=UserRole.ADMIN.value,
+                    created_by_admin_id=None,
+                    is_active=True,
+                    must_change_password=False,
+                )
+            )
+            changed = True
+
+    user_objs: list[tuple[User, str]] = []
+    for uname, fname, unit, sub_prefix in org_users:
+        u = db.scalar(select(User).where(User.username == uname))
+        if not u:
+            u = User(
+                username=uname,
+                full_name=fname,
+                unit_designation=unit,
+                password_hash=hash_password("User@2026!"),
+                role=UserRole.USER.value,
+                created_by_admin_id=None,
+                parent_user_id=None,
+                is_active=True,
+                must_change_password=False,
+            )
+            db.add(u)
+            db.flush()
+            changed = True
+        user_objs.append((u, sub_prefix))
+
+    # Ensure each of the 5 formation Users has 2 Sub-Users if none exist yet
+    for parent_u, sub_prefix in user_objs:
+        has_sub = db.scalar(select(User).where(User.parent_user_id == parent_u.id))
+        if not has_sub:
+            for idx, team_lbl in ((1, "Alpha Detachment"), (2, "Bravo Detachment")):
+                sub_uname = f"{sub_prefix}_{idx}"
+                if not db.scalar(select(User).where(User.username == sub_uname)):
+                    db.add(
+                        User(
+                            username=sub_uname,
+                            full_name=f"{parent_u.full_name} - {team_lbl}",
+                            unit_designation=f"{parent_u.unit_designation or parent_u.full_name} ({team_lbl})",
+                            password_hash=hash_password("User@2026!"),
+                            role=UserRole.USER.value,
+                            created_by_admin_id=parent_u.created_by_admin_id,
+                            parent_user_id=parent_u.id,
+                            is_active=True,
+                            must_change_password=False,
+                        )
+                    )
+                    changed = True
+
+    # Flush newly added sub-users so the fallback check below sees them
+    if changed:
+        db.flush()
+
+    # Also ensure any existing top-level demo User (e.g. user_sig2) has at least 1 Sub-User
+    top_users = db.scalars(
+        select(User).where(User.role == UserRole.USER.value, User.parent_user_id.is_(None))
+    ).all()
+    for tu in top_users:
+        has_sub = db.scalar(select(User).where(User.parent_user_id == tu.id))
+        if not has_sub:
+            sub_uname = f"sub_{tu.username}_a"
+            if not db.scalar(select(User).where(User.username == sub_uname)):
+                db.add(
+                    User(
+                        username=sub_uname,
+                        full_name=f"{tu.full_name} - Detachment Alpha",
+                        unit_designation=f"{tu.unit_designation or tu.full_name} (Detachment Alpha)",
+                        password_hash=hash_password("User@2026!"),
+                        role=UserRole.USER.value,
+                        created_by_admin_id=tu.created_by_admin_id,
+                        parent_user_id=tu.id,
+                        is_active=True,
+                        must_change_password=False,
+                    )
+                )
+                changed = True
+
+    if changed:
+        db.commit()
+
+
 def initialize_database_seed(db: Session, include_demo_override: bool | None = None) -> None:
     # 1. Ensure initial Super Admin exists
     super_admin = db.scalar(select(User).where(User.role == UserRole.SUPER_ADMIN.value))
@@ -94,8 +206,11 @@ def initialize_database_seed(db: Session, include_demo_override: bool | None = N
             )
 
     should_seed_demo = settings.SEED_DEMO_DATA if include_demo_override is None else include_demo_override
+    if not should_seed_demo:
+        return
     existing_admin = db.scalar(select(User).where(User.role == UserRole.ADMIN.value))
-    if not should_seed_demo or existing_admin is not None:
+    if existing_admin is not None:
+        _seed_operational_org_accounts(db)
         return
 
     # 3. Seed realistic multi-admin operational data (all stored as genuine DB records)
@@ -515,3 +630,6 @@ def initialize_database_seed(db: Session, include_demo_override: bool | None = N
         submission_service.submit_final_feedback(
             db, u_b1_ctx, item["feedback_form_id"], sample_response, confirm_final_lock=True
         )
+
+    # 4. Also seed operational Admins, shared Formation Users, and Sub-Users
+    _seed_operational_org_accounts(db)
