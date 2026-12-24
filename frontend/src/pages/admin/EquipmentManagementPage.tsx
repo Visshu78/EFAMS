@@ -304,9 +304,12 @@ export const EquipmentManagementPage: React.FC = () => {
                           className="inline-flex items-center gap-1.5 text-sm font-bold text-ink hover:text-olive"
                         >
                           <span>{dist.distribution_name}</span>
-                          <span className="font-mono text-xs font-normal text-muted">
-                            ({dist.distribution_reference})
-                          </span>
+                          {dist.distribution_reference &&
+                            dist.distribution_reference !== dist.distribution_name && (
+                              <span className="font-mono text-xs font-normal text-muted">
+                                ({dist.distribution_reference})
+                              </span>
+                            )}
                           <ExternalLink className="w-3.5 h-3.5 text-olive" />
                         </button>
                       </div>

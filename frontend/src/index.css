@@ -23,36 +23,54 @@
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Subtle custom scrollbars matching the khaki/olive theme */
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #C9C2B2;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #9B9483;
   }
 }
 
 @layer components {
   .card-surface {
-    @apply bg-surface border border-khakiborder rounded-md shadow-card;
+    @apply bg-surface border border-khakiborder/90 rounded-xl shadow-card transition-shadow duration-200;
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md text-sm font-medium bg-olive text-white hover:bg-olive-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-olive text-white shadow-sm hover:bg-olive-hover active:scale-[0.99] transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md text-sm font-medium bg-surface text-ink border border-khakiborder hover:bg-subtle transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-surface text-ink border border-khakiborder hover:bg-subtle hover:border-olive/35 active:scale-[0.99] transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
   .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-md text-sm font-medium bg-crimson text-white hover:opacity-90 transition-opacity disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold bg-crimson text-white shadow-sm hover:opacity-90 active:scale-[0.99] transition-all duration-150 disabled:opacity-50;
   }
 
   .input-field {
-    @apply w-full rounded-md border border-khakiborder bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-none focus:ring-2 focus:ring-olive/40 focus:border-olive transition-colors;
+    @apply w-full rounded-lg border border-khakiborder bg-white/80 px-3 py-2 text-sm text-ink placeholder:text-muted/65 focus:outline-none focus:bg-white focus:ring-2 focus:ring-olive/30 focus:border-olive transition-all duration-150;
   }
 
   .label-text {
-    @apply block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5;
+    @apply block text-[11px] font-bold uppercase tracking-wider text-muted mb-1.5;
   }
 
   .ceremonial-divider {
-    height: 2px;
+    height: 3px;
     background: linear-gradient(90deg, #B91C1C 0%, #D4AF37 50%, #3F4A36 100%);
   }
 }

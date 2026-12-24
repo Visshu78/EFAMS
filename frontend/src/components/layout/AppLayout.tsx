@@ -4,9 +4,9 @@ import {
   Activity,
   BarChart3,
   Boxes,
-  CheckCircle2,
   ClipboardList,
   Clock,
+  Database,
   FileSpreadsheet,
   FolderKanban,
   KeyRound,
@@ -15,7 +15,6 @@ import {
   Lock,
   LogOut,
   Menu,
-  Sliders,
   UserCheck,
   UserCog,
   Users,
@@ -42,7 +41,6 @@ const GROUPED_NAV: Record<UserRole, NavGroup[]> = {
     {
       heading: 'Forms & Operations',
       items: [
-        { label: 'Edit Form', to: '/super-admin/form-builder', icon: <Sliders className="w-4 h-4" /> },
         { label: 'Forms', to: '/super-admin/templates', icon: <FileSpreadsheet className="w-4 h-4" /> },
         { label: 'Distributions', to: '/super-admin/distributions', icon: <FolderKanban className="w-4 h-4" /> },
         { label: 'Equipment', to: '/super-admin/equipment', icon: <Boxes className="w-4 h-4" /> },
@@ -54,6 +52,7 @@ const GROUPED_NAV: Record<UserRole, NavGroup[]> = {
       items: [
         { label: 'Admins', to: '/super-admin/admins', icon: <UserCog className="w-4 h-4" /> },
         { label: 'Activity Logs', to: '/super-admin/activity-logs', icon: <Activity className="w-4 h-4" /> },
+        { label: 'Database', to: '/super-admin/database', icon: <Database className="w-4 h-4" /> },
         { label: 'Profile', to: '/profile', icon: <UserCheck className="w-4 h-4" /> },
       ],
     },
@@ -90,9 +89,7 @@ const GROUPED_NAV: Record<UserRole, NavGroup[]> = {
       heading: 'My Evaluations',
       items: [
         { label: 'Dashboard', to: '/user/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
-        { label: 'Pending Forms', to: '/user/pending', icon: <Clock className="w-4 h-4" /> },
-        { label: 'Completed Forms', to: '/user/completed', icon: <CheckCircle2 className="w-4 h-4" /> },
-        { label: 'All Assigned Forms', to: '/user/forms', icon: <ClipboardList className="w-4 h-4" /> },
+        { label: 'My Forms', to: '/user/forms', icon: <ClipboardList className="w-4 h-4" /> },
         { label: 'Sub-Users', to: '/user/sub-users', icon: <Users className="w-4 h-4" /> },
       ],
     },
@@ -243,35 +240,46 @@ export const AppLayout: React.FC = () => {
     );
   }
 
+  const userInitials = (user.full_name || user.username || 'U')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('');
+
   const renderSidebarContent = () => (
-    <div className="flex flex-col h-full bg-chrome border-r border-khakiborder">
-      <div className="px-4 py-4 border-b border-khakiborder flex items-center gap-3">
-        <img
-          src="/assets/central-command-logo.webp"
-          alt="Central Command Emblem"
-          className="w-9 h-9 object-contain shrink-0"
-        />
+    <div className="flex flex-col h-full bg-[#242C1F] text-[#F4F2EC] border-r border-[#333D2C] shadow-lg">
+      <div className="px-4 py-4 border-b border-white/10 flex items-center gap-3">
+        <div className="w-10 h-10 rounded-lg bg-white/10 border border-white/15 p-1 flex items-center justify-center shrink-0">
+          <img
+            src="/assets/central-command-logo.webp"
+            alt="Central Command Emblem"
+            className="w-full h-full object-contain"
+          />
+        </div>
         <div className="min-w-0">
-          <p className="text-sm font-bold text-ink truncate">EFAMS Portal</p>
-          <p className="text-[11px] text-muted truncate">HQ Central Command</p>
+          <p className="text-sm font-extrabold text-white tracking-[0.14em] truncate">PARAKH</p>
+          <p className="text-[11px] text-[#C8C3B3] truncate">HQ Central Command</p>
         </div>
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
         {groups.map((grp) => (
           <div key={grp.heading}>
-            <p className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-widest text-muted">
+            <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-widest text-[#A7A292]">
               {grp.heading}
             </p>
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               {grp.items.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
                   onClick={() => setMobileOpen(false)}
                   className={({ isActive }) =>
-                    `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                      isActive ? 'bg-olive text-white shadow-sm' : 'text-ink hover:bg-subtle'
+                    `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150 ${
+                      isActive
+                        ? 'bg-[#3F4A36] text-white shadow-sm border-l-2 border-l-gold'
+                        : 'text-[#DDD8C8] hover:bg-white/10 hover:text-white'
                     }`
                   }
                 >
@@ -284,10 +292,10 @@ export const AppLayout: React.FC = () => {
         ))}
       </nav>
 
-      <div className="p-3 border-t border-khakiborder">
+      <div className="p-3 border-t border-white/10">
         <button
           onClick={handleLogout}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md text-xs font-semibold border border-khakiborder bg-surface text-ink hover:bg-crimson hover:text-white hover:border-crimson transition-colors"
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold border border-white/15 bg-white/5 text-[#F4F2EC] hover:bg-crimson hover:text-white hover:border-crimson transition-all duration-150"
         >
           <LogOut className="w-3.5 h-3.5" />
           Sign Out
@@ -301,23 +309,23 @@ export const AppLayout: React.FC = () => {
       <div className="ceremonial-divider w-full sticky top-0 z-40" />
 
       <div className="flex flex-1 min-h-0">
-        <aside className="hidden lg:block w-60 shrink-0 sticky top-[2px] h-[calc(100vh-2px)]">
+        <aside className="hidden lg:block w-60 shrink-0 sticky top-[3px] h-[calc(100vh-3px)]">
           {renderSidebarContent()}
         </aside>
 
         {mobileOpen && (
           <div className="fixed inset-0 z-50 lg:hidden flex">
             <div className="w-64 max-w-[85vw] h-full">{renderSidebarContent()}</div>
-            <div className="flex-1 bg-ink/50" onClick={() => setMobileOpen(false)} />
+            <div className="flex-1 bg-ink/50 backdrop-blur-[1px]" onClick={() => setMobileOpen(false)} />
           </div>
         )}
 
         <div className="flex-1 flex flex-col min-w-0">
-          <header className="bg-chrome border-b border-khakiborder px-4 sm:px-6 py-3 sticky top-[2px] z-30 flex items-center justify-between gap-4">
+          <header className="bg-surface/90 backdrop-blur-md border-b border-khakiborder/90 px-4 sm:px-6 py-3 sticky top-[3px] z-30 flex items-center justify-between gap-4 shadow-[0_1px_2px_rgba(27,33,24,0.03)]">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 onClick={() => setMobileOpen(!mobileOpen)}
-                className="lg:hidden p-2 rounded border border-khakiborder bg-surface text-ink"
+                className="lg:hidden p-2 rounded-lg border border-khakiborder bg-surface text-ink"
                 aria-label="Toggle Menu"
               >
                 {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -327,18 +335,28 @@ export const AppLayout: React.FC = () => {
                 alt="Central Command Crest"
                 className="w-8 h-8 object-contain lg:hidden shrink-0"
               />
-              <h2 className="text-sm sm:text-base font-bold text-ink truncate">
-                Equipment Feedback & Assessment System
-              </h2>
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-extrabold text-ink tracking-wide truncate">
+                  PARAKH
+                  <span className="hidden sm:inline font-medium text-xs text-muted tracking-normal ml-2">
+                    — Portal for Assessment, Review & Analysis of Key Hardware
+                  </span>
+                </h2>
+              </div>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold bg-sage-bg text-sage-text border border-olive/30">
+            <div className="flex items-center gap-2.5 shrink-0">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sage-bg text-sage-text border border-olive/25">
                 {user.role === 'USER' && user.parent_user_id ? 'Sub-User' : ROLE_LABELS[user.role]}
               </span>
-              <span className="text-xs font-semibold text-ink hidden md:inline">
-                {user.full_name}
-              </span>
+              <div className="hidden md:flex items-center gap-2 pl-2 border-l border-khakiborder">
+                <span className="w-7 h-7 rounded-full bg-olive text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                  {userInitials}
+                </span>
+                <span className="text-xs font-semibold text-ink">
+                  {user.full_name}
+                </span>
+              </div>
             </div>
           </header>
 

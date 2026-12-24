@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw, Trash2 } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { apiRequest, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -158,22 +158,11 @@ export const ProfilePage: React.FC = () => {
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [contactInfo, setContactInfo] = useState(user?.contact_info || '');
   const [unitDesignation, setUnitDesignation] = useState(user?.unit_designation || '');
-  const [sessions, setSessions] = useState<any[]>([]);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-
-  const loadSessions = () => {
-    apiRequest<any[]>('/auth/sessions')
-      .then(setSessions)
-      .catch(() => null);
-  };
-
-  useEffect(() => {
-    loadSessions();
-  }, []);
 
   const handleProfileSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -215,8 +204,7 @@ export const ProfilePage: React.FC = () => {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      loadSessions();
-      setMsg({ type: 'ok', text: 'Password updated and other active sessions revoked.' });
+      setMsg({ type: 'ok', text: 'Password updated successfully.' });
     } catch (err) {
       setMsg({
         type: 'err',
@@ -225,17 +213,12 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
-  const revokeSession = async (id: string) => {
-    await apiRequest(`/auth/sessions/${id}`, { method: 'DELETE' });
-    loadSessions();
-  };
-
   return (
     <div>
       <PageHeader
-        breadcrumb="Account & Credential Hygiene"
-        title="Officer / User Profile & Active Sessions"
-        description="Manage personal service metadata, rotate password credentials, and audit active login sessions."
+        breadcrumb="Account"
+        title="Profile"
+        description="Manage personal service details and update your account password."
       />
 
       {msg && (
@@ -340,35 +323,6 @@ export const ProfilePage: React.FC = () => {
               Update Password
             </button>
           </form>
-
-          <div className="card-surface p-5 space-y-3">
-            <h3 className="text-base font-bold text-ink pb-2 border-b border-khakiborder">
-              Active Authenticated Sessions ({sessions.length})
-            </h3>
-            {sessions.map((s) => (
-              <div
-                key={s.id}
-                className="p-3 rounded bg-subtle border border-khakiborder flex items-center justify-between gap-2 text-xs"
-              >
-                <div>
-                  <p className="font-semibold text-ink">
-                    IP: {s.ip_address || 'local'} {s.is_current && '(Current Session)'}
-                  </p>
-                  <p className="text-muted truncate max-w-xs">{s.user_agent || 'Browser Client'}</p>
-                  <p className="text-muted mt-0.5">Created: {formatDateTime(s.created_at)}</p>
-                </div>
-                {!s.is_current && (
-                  <button
-                    onClick={() => revokeSession(s.id)}
-                    className="p-1.5 rounded text-crimson hover:bg-crimson/10"
-                    title="Revoke Session"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
         </div>
       </div>
     </div>

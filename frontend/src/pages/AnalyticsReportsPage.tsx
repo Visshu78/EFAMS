@@ -1,12 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Area,
   Bar,
   BarChart,
   CartesianGrid,
-  ComposedChart,
+  Cell,
   Legend,
+  Pie,
+  PieChart,
+  PolarAngleAxis,
+  PolarGrid,
+  PolarRadiusAxis,
+  Radar,
+  RadarChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -39,6 +45,7 @@ export const AnalyticsReportsPage: React.FC = () => {
   const [savedReports, setSavedReports] = useState<any[]>([]);
   const [showAllReports, setShowAllReports] = useState(false);
   const [reportSearch, setReportSearch] = useState('');
+  const [selectedRatingEqpt, setSelectedRatingEqpt] = useState<string>('');
 
   useEffect(() => {
     const endpoint = isSuperAdmin ? '/dashboard/super-admin' : '/dashboard/admin';
@@ -159,6 +166,16 @@ export const AnalyticsReportsPage: React.FC = () => {
       </div>
     );
   }
+
+  const eqptRatingMap: Record<string, { submissions_count: number; profile: any[] }> =
+    data.rating_profile_by_equipment || {};
+  const ratedEquipments = Object.keys(eqptRatingMap);
+  const activeRatingEqpt =
+    selectedRatingEqpt && eqptRatingMap[selectedRatingEqpt]
+      ? selectedRatingEqpt
+      : ratedEquipments[0] || '';
+  const activeRatingEntry = activeRatingEqpt ? eqptRatingMap[activeRatingEqpt] : null;
+  const activeRatingProfile = activeRatingEntry ? activeRatingEntry.profile : [];
 
   return (
     <div>
@@ -409,19 +426,16 @@ export const AnalyticsReportsPage: React.FC = () => {
             <h3 className="text-base font-bold text-ink">Saved Reports</h3>
             <p className="text-xs text-muted">Select a previous report to view it, or regenerate it with its original filters.</p>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setShowAllReports((current) => !current);
-                setReportSearch('');
-              }}
-              className="btn-secondary py-2 px-3 text-xs"
-            >
-              {showAllReports ? 'Show 3 recent' : 'Search all reports'}
-            </button>
-            <button onClick={loadSavedReports} className="btn-secondary py-2 px-3 text-xs">Refresh history</button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setShowAllReports((current) => !current);
+              setReportSearch('');
+            }}
+            className="btn-secondary py-2 px-3 text-xs"
+          >
+            {showAllReports ? 'Show 3 recent' : 'Search all reports'}
+          </button>
         </div>
         {showAllReports && savedReports.length > 0 && (
           <div className="mb-3">
@@ -465,56 +479,6 @@ export const AnalyticsReportsPage: React.FC = () => {
           </div>
         )}
       </section>
-
-      {/* Dedicated Export Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-        <div className="card-surface p-4 flex flex-col justify-between gap-3">
-          <div>
-            <h4 className="text-sm font-bold text-ink">Submitted Assessments Report</h4>
-            <p className="text-xs text-muted mt-1">
-              Includes CO/CSO average ratings, serviceability, advantages, and disadvantages.
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <button
-              onClick={() => exportReport('csv', 'SUBMITTED')}
-              className="btn-secondary py-1.5 px-3 text-xs"
-            >
-              CSV
-            </button>
-            <button
-              onClick={() => exportReport('xlsx', 'SUBMITTED')}
-              className="btn-primary py-1.5 px-3 text-xs"
-            >
-              Excel (.xlsx)
-            </button>
-          </div>
-        </div>
-
-        <div className="card-surface p-4 flex flex-col justify-between gap-3">
-          <div>
-            <h4 className="text-sm font-bold text-ink">Pending / Outstanding Items Report</h4>
-            <p className="text-xs text-muted mt-1">
-              Lists every equipment unit and assigned user whose feedback submission is still
-              outstanding.
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <button
-              onClick={() => exportReport('csv', 'OUTSTANDING')}
-              className="btn-secondary py-1.5 px-3 text-xs"
-            >
-              CSV
-            </button>
-            <button
-              onClick={() => exportReport('xlsx', 'OUTSTANDING')}
-              className="btn-primary py-1.5 px-3 text-xs"
-            >
-              Excel (.xlsx)
-            </button>
-          </div>
-        </div>
-      </div>
 
       {isSuperAdmin ? (
         <div className="space-y-6">
@@ -568,8 +532,159 @@ export const AnalyticsReportsPage: React.FC = () => {
             </div>
           </div>
 
-          {/* 2-Panel Visual Analytics Grid: Classification Progress + 10-Day Composed Submission Activity */}
+          {/* 2x2 Executive Visual Analytics Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* 1. CO/CSO Operational Rating Radar (Equipment-Specific) */}
+            <div className="lg:col-span-6 card-surface p-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-1">
+                <h3 className="text-sm font-bold text-ink">
+                  CO/CSO Rating Profile (Out of 5)
+                </h3>
+                {ratedEquipments.length > 0 && (
+                  <select
+                    value={activeRatingEqpt}
+                    onChange={(e) => setSelectedRatingEqpt(e.target.value)}
+                    className="input-field py-1 px-2 text-xs sm:max-w-[230px]"
+                  >
+                    {ratedEquipments.map((eq) => (
+                      <option key={eq} value={eq}>
+                        {eq}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <p className="text-xs text-muted mb-4">
+                {activeRatingEntry
+                  ? `Mean scores for ${activeRatingEqpt} (${activeRatingEntry.submissions_count} submission${activeRatingEntry.submissions_count === 1 ? '' : 's'})`
+                  : 'Select an equipment to inspect its 1–5 evaluation scores'}
+              </p>
+              <div className="h-64">
+                {activeRatingProfile.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <RadarChart data={activeRatingProfile} outerRadius="72%">
+                      <PolarGrid stroke="#D8D2C3" />
+                      <PolarAngleAxis dataKey="parameter" tick={{ fontSize: 11, fill: '#1B2118' }} />
+                      <PolarRadiusAxis
+                        angle={30}
+                        domain={[0, 5]}
+                        tickCount={6}
+                        tick={{ fontSize: 10, fill: '#52594E' }}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#FAF9F5',
+                          borderColor: '#D8D2C3',
+                          fontSize: '12px',
+                        }}
+                      />
+                      <Radar
+                        name="Mean Rating (/5)"
+                        dataKey="average"
+                        stroke="#3F4A36"
+                        fill="#D4AF37"
+                        fillOpacity={0.45}
+                        strokeWidth={2}
+                      />
+                    </RadarChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="h-full flex items-center justify-center text-xs text-muted">
+                    No 1–5 ratings submitted yet.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* 2. Overall Submission Status Donut */}
+            <div className="lg:col-span-6 card-surface p-5">
+              <div className="flex items-center justify-between mb-1">
+                <h3 className="text-sm font-bold text-ink">Overall Submission Status</h3>
+                <span className="text-xs font-bold text-olive bg-sage-bg px-2.5 py-0.5 rounded border border-olive/30">
+                  {data.kpis.completion_percentage}% Completed
+                </span>
+              </div>
+              <p className="text-xs text-muted mb-4">
+                Distribution of Submitted, In-Progress, and Pending units
+              </p>
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={data.submission_breakdown || []}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={56}
+                      outerRadius={88}
+                      paddingAngle={3}
+                    >
+                      {(data.submission_breakdown || []).map((_: any, idx: number) => (
+                        <Cell
+                          key={idx}
+                          fill={['#3F4A36', '#D4AF37', '#B91C1C'][idx % 3]}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#FAF9F5',
+                        borderColor: '#D8D2C3',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: '12px' }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* 3. Equipment-Wise Feedback Progress */}
+            <div className="lg:col-span-6 card-surface p-5">
+              <h3 className="text-sm font-bold text-ink">
+                Equipment-Wise Feedback Progress
+              </h3>
+              <p className="text-xs text-muted mb-4">
+                Submitted vs pending feedback forms per inducted equipment
+              </p>
+              <div className="max-h-72 overflow-y-auto pr-1">
+                <div style={{ height: Math.max(240, (data.equipment_stats || []).length * 48) }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data.equipment_stats || []} layout="vertical" margin={{ left: 10 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C3" />
+                      <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#52594E' }} />
+                      <YAxis
+                        dataKey="equipment"
+                        type="category"
+                        width={145}
+                        tick={{ fontSize: 11, fill: '#1B2118' }}
+                      />
+                      <Tooltip
+                        cursor={{ fill: '#EFECE2', opacity: 0.7 }}
+                        contentStyle={{
+                          backgroundColor: '#FAF9F5',
+                          borderColor: '#D8D2C3',
+                          fontSize: '12px',
+                        }}
+                      />
+                      <Legend wrapperStyle={{ fontSize: '12px' }} />
+                      <Bar dataKey="submitted" name="Submitted" stackId="a" fill="#3F4A36" maxBarSize={28} />
+                      <Bar
+                        dataKey="pending"
+                        name="Pending"
+                        stackId="a"
+                        fill="#D4AF37"
+                        maxBarSize={28}
+                        radius={[0, 4, 4, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+
+            {/* 4. Equipment Class Collection Progress */}
             <div className="lg:col-span-6 card-surface p-5">
               <h3 className="text-sm font-bold text-ink">
                 Equipment Class Collection Progress
@@ -577,86 +692,147 @@ export const AnalyticsReportsPage: React.FC = () => {
               <p className="text-xs text-muted mb-4">
                 Submitted vs pending assessments grouped by class
               </p>
-              <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.classification_stats} layout="vertical" margin={{ left: 10 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C3" />
-                    <XAxis type="number" tick={{ fontSize: 11, fill: '#52594E' }} />
-                    <YAxis
-                      dataKey="classification"
-                      type="category"
-                      width={145}
-                      tick={{ fontSize: 11, fill: '#1B2118' }}
-                    />
-                    <Tooltip
-                      cursor={{ fill: '#EFECE2', opacity: 0.7 }}
-                      contentStyle={{
-                        backgroundColor: '#FAF9F5',
-                        borderColor: '#D8D2C3',
-                        fontSize: '12px',
-                      }}
-                    />
-                    <Legend wrapperStyle={{ fontSize: '12px' }} />
-                    <Bar dataKey="submitted" name="Submitted" stackId="a" fill="#3F4A36" maxBarSize={32} />
-                    <Bar
-                      dataKey="pending"
-                      name="Pending"
-                      stackId="a"
-                      fill="#D4AF37"
-                      maxBarSize={32}
-                      radius={[0, 4, 4, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            <div className="lg:col-span-6 card-surface p-5">
-              <h3 className="text-sm font-bold text-ink">
-                10-Day Submission Velocity & Cumulative Growth
-              </h3>
-              <p className="text-xs text-muted mb-4">
-                Daily locked submissions (bars) overlaid with cumulative total (gold curve)
-              </p>
-              <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={data.submission_trends}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C3" />
-                    <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#52594E' }} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#52594E' }} />
-                    <Tooltip
-                      cursor={{ fill: '#EFECE2', opacity: 0.7 }}
-                      contentStyle={{
-                        backgroundColor: '#FAF9F5',
-                        borderColor: '#D8D2C3',
-                        fontSize: '12px',
-                      }}
-                    />
-                    <Legend wrapperStyle={{ fontSize: '12px' }} />
-                    <Area
-                      type="monotone"
-                      dataKey="cumulative"
-                      name="Cumulative Submissions"
-                      fill="#D4AF37"
-                      fillOpacity={0.22}
-                      stroke="#B8962E"
-                      strokeWidth={2}
-                    />
-                    <Bar
-                      dataKey="submissions"
-                      name="Daily Submissions"
-                      fill="#3F4A36"
-                      maxBarSize={28}
-                      radius={[4, 4, 0, 0]}
-                    />
-                  </ComposedChart>
-                </ResponsiveContainer>
+              <div className="max-h-72 overflow-y-auto pr-1">
+                <div style={{ height: Math.max(240, (data.classification_stats || []).length * 48) }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data.classification_stats} layout="vertical" margin={{ left: 10 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C3" />
+                      <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#52594E' }} />
+                      <YAxis
+                        dataKey="classification"
+                        type="category"
+                        width={145}
+                        tick={{ fontSize: 11, fill: '#1B2118' }}
+                      />
+                      <Tooltip
+                        cursor={{ fill: '#EFECE2', opacity: 0.7 }}
+                        contentStyle={{
+                          backgroundColor: '#FAF9F5',
+                          borderColor: '#D8D2C3',
+                          fontSize: '12px',
+                        }}
+                      />
+                      <Legend wrapperStyle={{ fontSize: '12px' }} />
+                      <Bar dataKey="submitted" name="Submitted" stackId="a" fill="#3F4A36" maxBarSize={28} />
+                      <Bar
+                        dataKey="pending"
+                        name="Pending"
+                        stackId="a"
+                        fill="#D4AF37"
+                        maxBarSize={28}
+                        radius={[0, 4, 4, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
             </div>
           </div>
         </div>
       ) : (
         <div className="space-y-6">
+          {/* Admin 2-Panel Visual Charts: CO/CSO Rating Radar + Equipment Progress */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-6 card-surface p-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-1">
+                <h3 className="text-sm font-bold text-ink">
+                  CO/CSO Rating Profile (Out of 5)
+                </h3>
+                {ratedEquipments.length > 0 && (
+                  <select
+                    value={activeRatingEqpt}
+                    onChange={(e) => setSelectedRatingEqpt(e.target.value)}
+                    className="input-field py-1 px-2 text-xs sm:max-w-[230px]"
+                  >
+                    {ratedEquipments.map((eq) => (
+                      <option key={eq} value={eq}>
+                        {eq}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <p className="text-xs text-muted mb-4">
+                {activeRatingEntry
+                  ? `Mean scores for ${activeRatingEqpt} (${activeRatingEntry.submissions_count} submission${activeRatingEntry.submissions_count === 1 ? '' : 's'})`
+                  : 'Select an equipment to inspect its 1–5 evaluation scores'}
+              </p>
+              <div className="h-60">
+                {activeRatingProfile.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <RadarChart data={activeRatingProfile} outerRadius="72%">
+                      <PolarGrid stroke="#D8D2C3" />
+                      <PolarAngleAxis dataKey="parameter" tick={{ fontSize: 11, fill: '#1B2118' }} />
+                      <PolarRadiusAxis angle={30} domain={[0, 5]} tickCount={6} tick={{ fontSize: 10, fill: '#52594E' }} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#FAF9F5',
+                          borderColor: '#D8D2C3',
+                          fontSize: '12px',
+                        }}
+                      />
+                      <Radar
+                        name="Mean Rating (/5)"
+                        dataKey="average"
+                        stroke="#3F4A36"
+                        fill="#D4AF37"
+                        fillOpacity={0.45}
+                        strokeWidth={2}
+                      />
+                    </RadarChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="h-full flex items-center justify-center text-xs text-muted">
+                    No 1–5 ratings submitted yet.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="lg:col-span-6 card-surface p-5">
+              <h3 className="text-sm font-bold text-ink">
+                Equipment-Wise Feedback Progress
+              </h3>
+              <p className="text-xs text-muted mb-4">
+                Submitted vs pending feedback forms across your distributions
+              </p>
+              <div className="max-h-72 overflow-y-auto pr-1">
+                <div style={{ height: Math.max(240, (data.equipment_stats || []).length * 48) }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data.equipment_stats || []} layout="vertical" margin={{ left: 10 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C3" />
+                      <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#52594E' }} />
+                      <YAxis
+                        dataKey="equipment"
+                        type="category"
+                        width={145}
+                        tick={{ fontSize: 11, fill: '#1B2118' }}
+                      />
+                      <Tooltip
+                        cursor={{ fill: '#EFECE2', opacity: 0.7 }}
+                        contentStyle={{
+                          backgroundColor: '#FAF9F5',
+                          borderColor: '#D8D2C3',
+                          fontSize: '12px',
+                        }}
+                      />
+                      <Legend wrapperStyle={{ fontSize: '12px' }} />
+                      <Bar dataKey="submitted" name="Submitted" stackId="a" fill="#3F4A36" maxBarSize={28} />
+                      <Bar
+                        dataKey="pending"
+                        name="Pending"
+                        stackId="a"
+                        fill="#D4AF37"
+                        maxBarSize={28}
+                        radius={[0, 4, 4, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+          </div>
+
           {/* Admin: Distribution-Wise Progress Report */}
           <div className="card-surface overflow-hidden">
             <div className="px-5 py-3.5 bg-chrome border-b border-khakiborder">

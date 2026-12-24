@@ -16,21 +16,30 @@ export const KpiCard: React.FC<{
       ? 'border-l-4 border-l-gold'
       : 'border-l-4 border-l-olive';
 
+  const iconTone =
+    accent === 'crimson'
+      ? 'bg-crimson/10 border-crimson/25 text-crimson'
+      : accent === 'gold'
+      ? 'bg-gold/15 border-gold/40 text-ink'
+      : 'bg-sage-bg border-olive/20 text-olive';
+
   return (
     <div
       onClick={onClick}
-      className={`card-surface p-4 ${borderAccent} ${
-        onClick ? 'cursor-pointer hover:bg-subtle transition-colors' : ''
+      className={`card-surface p-5 ${borderAccent} ${
+        onClick
+          ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-elevated hover:border-olive/40 transition-all duration-200'
+          : ''
       }`}
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">{label}</p>
-          <p className="text-2xl font-bold text-ink mt-1.5 tabular-nums">{value}</p>
-          {subtext && <p className="text-xs text-muted mt-1">{subtext}</p>}
+          <p className="text-[11px] font-bold uppercase tracking-wider text-muted">{label}</p>
+          <p className="text-3xl font-bold text-ink mt-1.5 tabular-nums tracking-tight">{value}</p>
+          {subtext && <p className="text-xs text-muted mt-1.5">{subtext}</p>}
         </div>
         {icon && (
-          <div className="p-2 rounded bg-subtle border border-khakiborder text-olive shrink-0">
+          <div className={`p-2.5 rounded-lg border shrink-0 ${iconTone}`}>
             {icon}
           </div>
         )}
@@ -43,28 +52,32 @@ export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
   const normalized = (status || '').toUpperCase();
   if (['SUBMITTED', 'COMPLETED', 'ACTIVE'].includes(normalized)) {
     return (
-      <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold bg-sage-bg text-sage-text border border-olive/25">
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sage-bg text-sage-text border border-olive/25">
+        <span className="w-1.5 h-1.5 rounded-full bg-olive" />
         {normalized.replace('_', ' ')}
       </span>
     );
   }
   if (['IN_PROGRESS', 'ASSIGNED'].includes(normalized)) {
     return (
-      <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold bg-subtle text-ink border border-gold">
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-gold/15 text-ink border border-gold/50">
+        <span className="w-1.5 h-1.5 rounded-full bg-gold" />
         {normalized.replace('_', ' ')}
       </span>
     );
   }
   if (['CANCELLED', 'INACTIVE', 'UNASSIGNED'].includes(normalized)) {
     return (
-      <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold bg-crimson/10 text-crimson border border-crimson/30">
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-crimson/10 text-crimson border border-crimson/30">
+        <span className="w-1.5 h-1.5 rounded-full bg-crimson" />
         {normalized.replace('_', ' ')}
       </span>
     );
   }
   // PENDING / DRAFT
   return (
-    <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold bg-chrome text-muted border border-khakiborder">
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-chrome text-muted border border-khakiborder">
+      <span className="w-1.5 h-1.5 rounded-full bg-muted/60" />
       {normalized.replace('_', ' ')}
     </span>
   );
@@ -97,14 +110,14 @@ export const ProgressBar: React.FC<{ percentage: number; showLabel?: boolean }> 
   const clamped = Math.max(0, Math.min(100, percentage));
   return (
     <div className="flex items-center gap-2.5">
-      <div className="w-full h-2 rounded-full bg-chrome border border-khakiborder/70 overflow-hidden">
+      <div className="w-full h-2.5 rounded-full bg-chrome border border-khakiborder/60 overflow-hidden">
         <div
-          className="h-full bg-olive transition-all duration-300"
+          className="h-full rounded-full bg-gradient-to-r from-olive to-[#556449] transition-all duration-300"
           style={{ width: `${clamped}%` }}
         />
       </div>
       {showLabel && (
-        <span className="text-xs font-semibold text-ink tabular-nums w-11 text-right">
+        <span className="text-xs font-bold text-ink tabular-nums w-11 text-right">
           {clamped.toFixed(0)}%
         </span>
       )}
@@ -122,9 +135,9 @@ export const Modal: React.FC<{
 }> = ({ open, onClose, title, subtitle, maxWidth = 'max-w-2xl', children }) => {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/50 backdrop-blur-[1px]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 backdrop-blur-sm">
       <div
-        className={`w-full ${maxWidth} max-h-[90vh] flex flex-col bg-surface border border-khakiborder rounded-md shadow-elevated overflow-hidden`}
+        className={`w-full ${maxWidth} max-h-[90vh] flex flex-col bg-surface border border-khakiborder rounded-xl shadow-elevated overflow-hidden`}
       >
         <div className="ceremonial-divider shrink-0" />
         <div className="px-5 py-3.5 bg-chrome border-b border-khakiborder flex items-center justify-between">

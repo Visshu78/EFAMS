@@ -1,5 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { ArrowUpDown, CheckCircle2, ClipboardEdit, Clock, Eye, FileText, Search } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
@@ -51,6 +64,35 @@ export const UserDashboardPage: React.FC = () => {
   const pendingForms = filterAndSort(data.pending_forms || []);
   const completedForms = filterAndSort(data.completed_forms || []);
 
+  // Build crisp visual chart data for both Users and Sub-Users
+  const allRawForms = [...(data.pending_forms || []), ...(data.completed_forms || [])];
+  const inProgressCnt = (data.pending_forms || []).filter((f: any) => f.status === 'IN_PROGRESS').length;
+  const notStartedCnt = Math.max(0, (data.pending_forms || []).length - inProgressCnt);
+  const statusPieData = [
+    { name: 'Completed', value: (data.completed_forms || []).length },
+    { name: 'In Progress', value: inProgressCnt },
+    { name: 'Pending', value: notStartedCnt },
+  ].filter((d) => d.value > 0);
+
+  const eqMap: Record<string, { name: string; submitted: number; pending: number }> = {};
+  for (const f of allRawForms) {
+    const key = f.equipment_name || 'Equipment';
+    if (!eqMap[key]) eqMap[key] = { name: key, submitted: 0, pending: 0 };
+    if (f.status === 'SUBMITTED') eqMap[key].submitted += 1;
+    else eqMap[key].pending += 1;
+  }
+  const equipmentBarData = Object.values(eqMap);
+
+  const subUsersList: any[] = data.sub_users || [];
+  const subUsersHaveForms = subUsersList.some((su) => (su.assigned_forms || 0) > 0);
+  const subUserBarData = subUsersList.map((su) => ({
+    name: su.full_name,
+    submitted: su.submitted_forms || 0,
+    pending: su.pending_forms || 0,
+  }));
+  const showSubUserChart = !isSubUser && subUsersList.length > 0 && subUsersHaveForms;
+  const rightBarData = showSubUserChart ? subUserBarData : equipmentBarData;
+
   return (
     <div>
       <PageHeader
@@ -94,6 +136,115 @@ export const UserDashboardPage: React.FC = () => {
           </span>
         </div>
         <ProgressBar percentage={data.kpis.completion_percentage} />
+      </div>
+
+      {/* Visual Analytics Row (Donut + Horizontal Progress Bar) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-6">
+        <div className="lg:col-span-5 card-surface p-5">
+          <div className="flex items-center justify-between mb-1">
+            <h3 className="text-sm font-bold text-ink">
+              {isSubUser ? 'Sub-User Submission Status' : 'My Submission Status'}
+            </h3>
+            <span className="text-xs font-bold text-olive bg-sage-bg px-2.5 py-0.5 rounded-full border border-olive/25">
+              {data.kpis.completion_percentage}% Done
+            </span>
+          </div>
+          <p className="text-xs text-muted mb-3">Completed vs In-Progress vs Pending forms</p>
+          <div className="h-52">
+            {statusPieData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={statusPieData}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={48}
+                    outerRadius={76}
+                    paddingAngle={3}
+                  >
+                    {statusPieData.map((entry, idx) => (
+                      <Cell
+                        key={idx}
+                        fill={
+                          entry.name === 'Completed'
+                            ? '#3F4A36'
+                            : entry.name === 'In Progress'
+                            ? '#D4AF37'
+                            : '#B91C1C'
+                        }
+                      />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#FAF9F5',
+                      borderColor: '#D8D2C3',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                </PieChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-xs text-muted">
+                No forms assigned yet.
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="lg:col-span-7 card-surface p-5">
+          <h3 className="text-sm font-bold text-ink">
+            {showSubUserChart ? 'Sub-Users Feedback Progress' : 'Assigned Equipment Progress'}
+          </h3>
+          <p className="text-xs text-muted mb-3">
+            {showSubUserChart
+              ? 'Submitted vs pending forms across Sub-Users reporting to you'
+              : 'Submitted vs pending evaluations grouped by equipment'}
+          </p>
+          <div className="max-h-56 overflow-y-auto pr-1">
+            {rightBarData.length > 0 ? (
+              <div style={{ height: Math.max(200, rightBarData.length * 46) }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={rightBarData} layout="vertical" margin={{ left: 10 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C3" />
+                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#52594E' }} />
+                    <YAxis
+                      dataKey="name"
+                      type="category"
+                      width={140}
+                      tick={{ fontSize: 11, fill: '#1B2118' }}
+                    />
+                    <Tooltip
+                      cursor={{ fill: '#EFECE2', opacity: 0.7 }}
+                      contentStyle={{
+                        backgroundColor: '#FAF9F5',
+                        borderColor: '#D8D2C3',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: '12px' }} />
+                    <Bar dataKey="submitted" name="Submitted" stackId="a" fill="#3F4A36" maxBarSize={26} />
+                    <Bar
+                      dataKey="pending"
+                      name="Pending"
+                      stackId="a"
+                      fill="#D4AF37"
+                      maxBarSize={26}
+                      radius={[0, 4, 4, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="h-52 flex items-center justify-center text-xs text-muted">
+                No assigned equipment data yet.
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Search & Sort Controls */}
@@ -240,22 +391,13 @@ export const UserDashboardPage: React.FC = () => {
       {/* Sub-Users Progress Section (visible when this User has assigned Sub-Users) */}
       {(data.sub_users || []).length > 0 && (
         <div className="card-surface p-5 mt-6">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-bold text-ink">
-                Sub-Users Under Your Supervision ({data.sub_users.length})
-              </h3>
-              <p className="text-xs text-muted">
-                Track completion status of forms assigned to Sub-Users reporting to you.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigate('/user/sub-users')}
-              className="btn-secondary py-1.5 px-3 text-xs"
-            >
-              View Sub-Users
-            </button>
+          <div className="mb-4">
+            <h3 className="text-base font-bold text-ink">
+              Sub-Users Under Your Supervision ({data.sub_users.length})
+            </h3>
+            <p className="text-xs text-muted">
+              Track completion status of forms assigned to Sub-Users reporting to you.
+            </p>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[640px]">

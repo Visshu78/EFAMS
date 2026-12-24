@@ -9,6 +9,7 @@ import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { FormBuilderPage } from './pages/superadmin/FormBuilderPage';
 import { FormTemplatesPage } from './pages/superadmin/FormTemplatesPage';
 import { AdminManagementPage } from './pages/superadmin/AdminManagementPage';
+import { DatabaseViewerPage } from './pages/superadmin/DatabaseViewerPage';
 import {
   ActivityLogsPage,
   ProfilePage,
@@ -109,6 +110,14 @@ export const App: React.FC = () => {
               element={
                 <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
                   <AdminManagementPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/super-admin/database"
+              element={
+                <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
+                  <DatabaseViewerPage />
                 </ProtectedRoute>
               }
             />

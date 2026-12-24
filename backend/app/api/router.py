@@ -1009,3 +1009,63 @@ def get_activity_logs(
         limit=limit,
         offset=offset,
     )
+
+
+@api_router.get("/system/database/tables", tags=["System Management"])
+def list_database_tables(
+    principal: PrincipalContext = Depends(require_roles(UserRole.SUPER_ADMIN)),
+    db: Session = Depends(get_db),
+):
+    from sqlalchemy import inspect as sa_inspect, text
+
+    inspector = sa_inspect(db.get_bind())
+    table_names = sorted(t for t in inspector.get_table_names() if not t.startswith("sqlite_"))
+    items = []
+    for tname in table_names:
+        cnt = db.execute(text(f'SELECT COUNT(*) FROM "{tname}"')).scalar() or 0
+        cols = [c["name"] for c in inspector.get_columns(tname)]
+        items.append({"name": tname, "row_count": int(cnt), "columns": cols})
+    return {"items": items}
+
+
+@api_router.get("/system/database/tables/{table_name}", tags=["System Management"])
+def preview_database_table(
+    table_name: str,
+    limit: int = 100,
+    principal: PrincipalContext = Depends(require_roles(UserRole.SUPER_ADMIN)),
+    db: Session = Depends(get_db),
+):
+    from sqlalchemy import inspect as sa_inspect, text
+
+    inspector = sa_inspect(db.get_bind())
+    valid_tables = {t for t in inspector.get_table_names() if not t.startswith("sqlite_")}
+    if table_name not in valid_tables:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Table not found.")
+
+    safe_limit = max(1, min(limit, 200))
+    total_rows = db.execute(text(f'SELECT COUNT(*) FROM "{table_name}"')).scalar() or 0
+    result = db.execute(text(f'SELECT * FROM "{table_name}" LIMIT :lim'), {"lim": safe_limit})
+    columns = list(result.keys())
+    masked_cols = {"password_hash", "token_hash", "refresh_token_hash"}
+
+    rows = []
+    for row in result.mappings().all():
+        clean_row = {}
+        for col in columns:
+            val = row[col]
+            if col in masked_cols:
+                clean_row[col] = "••••••••" if val else None
+            elif isinstance(val, (dict, list)):
+                clean_row[col] = val
+            elif val is None:
+                clean_row[col] = None
+            else:
+                clean_row[col] = str(val)
+        rows.append(clean_row)
+
+    return {
+        "table": table_name,
+        "total_rows": int(total_rows),
+        "columns": columns,
+        "rows": rows,
+    }

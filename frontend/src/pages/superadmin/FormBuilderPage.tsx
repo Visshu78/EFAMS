@@ -6,7 +6,6 @@ import {
   ArrowUp,
   CheckCircle2,
   Eye,
-  FilePlus2,
   ListChecks,
   Plus,
   Printer,
@@ -473,10 +472,6 @@ export const FormBuilderPage: React.FC = () => {
         description="Customize sections, add new sections, configure fields, tables, and 1–5 ratings, then publish a version."
         actions={
           <>
-            <button onClick={() => setCreateModalOpen(true)} className="btn-secondary">
-              <FilePlus2 className="w-4 h-4" />
-              New Form
-            </button>
             <button
               onClick={() =>
                 selectedTemplateId &&

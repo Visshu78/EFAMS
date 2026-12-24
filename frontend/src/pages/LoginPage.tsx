@@ -92,11 +92,14 @@ export const LoginPage: React.FC = () => {
                 className="w-20 h-20 mx-auto object-contain mb-3"
               />
               <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-crimson">
-                Equipment Exploitation & Assessment Portal
+                HQ Central Command
               </p>
-              <h1 className="text-lg font-bold text-ink mt-1">
-                Equipment Feedback & Assessment Management System
+              <h1 className="text-2xl font-extrabold tracking-[0.18em] text-ink mt-1">
+                PARAKH
               </h1>
+              <p className="text-xs font-medium text-muted mt-1">
+                Portal for Assessment, Review & Analysis of Key Hardware
+              </p>
               <div className="w-16 h-0.5 bg-gold mx-auto mt-3" />
             </div>
 

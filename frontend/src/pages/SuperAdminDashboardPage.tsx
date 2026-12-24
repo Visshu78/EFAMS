@@ -16,10 +16,8 @@ import {
 import {
   CheckCircle2,
   Clock,
-  FilePlus2,
   FolderKanban,
   UserCog,
-  UserPlus,
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import {
@@ -54,21 +52,6 @@ export const SuperAdminDashboardPage: React.FC = () => {
       <PageHeader
         title="Overview"
         description="Summary of formations, distributions, and equipment feedback submissions."
-        actions={
-          <>
-            <button onClick={() => navigate('/super-admin/admins?create=USER')} className="btn-secondary">
-              <UserPlus className="w-4 h-4" />
-              New User
-            </button>
-            <button
-              onClick={() => navigate('/super-admin/form-builder')}
-              className="btn-primary"
-            >
-              <FilePlus2 className="w-4 h-4" />
-              Edit Form
-            </button>
-          </>
-        }
       />
 
       {/* 4 Clean Consolidated Summary Cards */}
@@ -107,17 +90,9 @@ export const SuperAdminDashboardPage: React.FC = () => {
       {/* 2 Clear Visual Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
         <div className="lg:col-span-7 card-surface p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-sm font-bold text-ink">Progress by Formation Admin</h3>
-              <p className="text-xs text-muted">Distributed units vs submitted feedback</p>
-            </div>
-            <button
-              onClick={() => navigate('/super-admin/analytics')}
-              className="text-xs font-semibold text-olive underline"
-            >
-              More Charts
-            </button>
+          <div className="mb-4">
+            <h3 className="text-sm font-bold text-ink">Progress by Formation Admin</h3>
+            <p className="text-xs text-muted">Distributed units vs submitted feedback</p>
           </div>
           <div className="h-60">
             <ResponsiveContainer width="100%" height="100%">

@@ -208,10 +208,10 @@ export const FormTemplatesPage: React.FC = () => {
                   Published: {formatDateTime(t.published_at)}
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
-                  {t.current_published_version_id && (
+                  {!isSuperAdmin && t.current_published_version_id && (
                     <button
                       onClick={() => openVersionSnapshotPreview(t.current_published_version_id)}
-                      className={isSuperAdmin ? 'btn-secondary py-1.5 px-3 text-xs' : 'btn-primary py-1.5 px-3 text-xs'}
+                      className="btn-primary py-1.5 px-3 text-xs"
                       title="Preview full form sections and fields"
                     >
                       <Eye className="w-3.5 h-3.5" />
@@ -232,52 +232,39 @@ export const FormTemplatesPage: React.FC = () => {
                     Print PDF
                   </button>
                   {isSuperAdmin && (
-                    <button
-                      onClick={() => setRenameTarget({ ...t })}
-                      className="btn-secondary py-1.5 px-3 text-xs"
-                      title="Rename template or update description"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      Rename
-                    </button>
-                  )}
-                  <button
-                    onClick={() => openVersionHistory(t.id)}
-                    className="btn-secondary py-1.5 px-3 text-xs"
-                  >
-                    <History className="w-3.5 h-3.5" />
-                    Versions
-                  </button>
-                  {isSuperAdmin && t.current_published_version_id && (
-                    <button
-                      onClick={() => toggleStatus(t)}
-                      className="btn-secondary py-1.5 px-3 text-xs"
-                    >
-                      <Power className="w-3.5 h-3.5" />
-                      {t.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                    </button>
-                  )}
-                  {isSuperAdmin && (
                     <>
+                      <button
+                        onClick={() => openVersionHistory(t.id)}
+                        className="btn-secondary py-1.5 px-3 text-xs"
+                      >
+                        <History className="w-3.5 h-3.5" />
+                        Versions
+                      </button>
+                      {t.current_published_version_id && (
+                        <button
+                          onClick={() => toggleStatus(t)}
+                          className="btn-secondary py-1.5 px-3 text-xs"
+                        >
+                          <Power className="w-3.5 h-3.5" />
+                          {t.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                        </button>
+                      )}
                       <button
                         onClick={() => navigate(`/super-admin/form-builder?templateId=${t.id}`)}
                         className="btn-primary py-1.5 px-3 text-xs"
                       >
                         <Sliders className="w-3.5 h-3.5" />
-                        Configure
+                        Edit
                       </button>
-                      <button
-                        onClick={() => setDeleteTarget(t)}
-                        disabled={t.distributions_count > 0}
-                        title={
-                          t.distributions_count > 0
-                            ? `Cannot delete: linked to ${t.distributions_count} distribution(s). Deactivate instead.`
-                            : 'Permanently delete unused form template'
-                        }
-                        className="p-1.5 rounded border border-crimson/40 text-crimson hover:bg-crimson hover:text-white transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-crimson"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {t.distributions_count === 0 && (
+                        <button
+                          onClick={() => setDeleteTarget(t)}
+                          title="Permanently delete unused form"
+                          className="p-1.5 rounded border border-crimson/40 text-crimson hover:bg-crimson hover:text-white transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </>
                   )}
                 </div>

@@ -31,8 +31,8 @@ export default {
         mono: ['Consolas', '"Courier New"', 'monospace'],
       },
       boxShadow: {
-        card: '0 1px 2px 0 rgba(27, 33, 24, 0.05)',
-        elevated: '0 4px 12px -2px rgba(27, 33, 24, 0.08)',
+        card: '0 1px 3px 0 rgba(27, 33, 24, 0.06), 0 1px 2px -1px rgba(27, 33, 24, 0.04)',
+        elevated: '0 10px 25px -5px rgba(27, 33, 24, 0.10), 0 4px 10px -4px rgba(27, 33, 24, 0.05)',
       },
     },
   },

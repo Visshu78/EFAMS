@@ -30,6 +30,93 @@ from app.services.submission_service import list_feedback_records
 # SUPER ADMIN DASHBOARD & ANALYTICS (PRD §4.1 & §11.1)
 # =========================================================
 
+def _compute_rating_and_equipment_charts(
+    db: Session,
+    admin_id: Optional[str] = None,
+) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]], list[dict[str, Any]]]:
+    """Computes equipment-wise average CO/CSO 1-5 rating profiles and submitted vs pending stats."""
+    sub_stmt = (
+        select(FeedbackSubmission.response_json, Distribution.equipment_name)
+        .join(Distribution, FeedbackSubmission.distribution_id == Distribution.id)
+    )
+    if admin_id:
+        sub_stmt = sub_stmt.where(FeedbackSubmission.admin_id == admin_id)
+    rating_totals: dict[str, list[float]] = {}
+    eq_rating_totals: dict[str, dict[str, list[float]]] = {}
+    eq_sub_counts: dict[str, int] = {}
+
+    for resp_json, eq_name in db.execute(sub_stmt).all():
+        secs = (resp_json or {}).get("sections", {})
+        if not isinstance(secs, dict):
+            continue
+        found_any = False
+        for sdata in secs.values():
+            if isinstance(sdata, dict) and isinstance(sdata.get("ratings"), dict):
+                for rk, rv in sdata["ratings"].items():
+                    try:
+                        fval = float(rv)
+                        if 1.0 <= fval <= 5.0:
+                            rating_totals.setdefault(rk, []).append(fval)
+                            eq_rating_totals.setdefault(eq_name, {}).setdefault(rk, []).append(fval)
+                            found_any = True
+                    except (TypeError, ValueError):
+                        continue
+        if found_any:
+            eq_sub_counts[eq_name] = eq_sub_counts.get(eq_name, 0) + 1
+
+    def _fmt_profile(totals: dict[str, list[float]]) -> list[dict[str, Any]]:
+        return [
+            {
+                "parameter": k.replace("eval_", "").replace("_", " ").title(),
+                "average": round(sum(vals) / len(vals), 2),
+                "fullMark": 5,
+            }
+            for k, vals in totals.items()
+            if vals
+        ]
+
+    rating_profile = _fmt_profile(rating_totals)
+    rating_profile_by_equipment = {
+        eq_name: {
+            "submissions_count": eq_sub_counts.get(eq_name, 0),
+            "profile": _fmt_profile(eq_totals),
+        }
+        for eq_name, eq_totals in sorted(eq_rating_totals.items())
+    }
+
+    dist_stmt = select(Distribution)
+    if admin_id:
+        dist_stmt = dist_stmt.where(Distribution.admin_id == admin_id)
+    eq_map: dict[str, dict[str, int]] = {}
+    for dist in db.scalars(dist_stmt).all():
+        d_sub = (
+            db.scalar(
+                select(func.count(FeedbackForm.id)).where(
+                    FeedbackForm.distribution_id == dist.id,
+                    FeedbackForm.status == FeedbackFormStatus.SUBMITTED.value,
+                )
+            )
+            or 0
+        )
+        entry = eq_map.setdefault(dist.equipment_name, {"total": 0, "submitted": 0})
+        entry["total"] += int(dist.total_quantity or 0)
+        entry["submitted"] += int(d_sub)
+
+    equipment_stats = [
+        {
+            "equipment": eq_name,
+            "total": vals["total"],
+            "submitted": vals["submitted"],
+            "pending": max(0, vals["total"] - vals["submitted"]),
+            "completion_percentage": round((vals["submitted"] / vals["total"]) * 100, 1)
+            if vals["total"] > 0
+            else 0.0,
+        }
+        for eq_name, vals in sorted(eq_map.items(), key=lambda kv: kv[1]["total"], reverse=True)
+    ]
+    return rating_profile, rating_profile_by_equipment, equipment_stats
+
+
 def get_super_admin_dashboard(db: Session) -> dict[str, Any]:
     total_admins = db.scalar(select(func.count(User.id)).where(User.role == UserRole.ADMIN.value)) or 0
     total_users = db.scalar(select(func.count(User.id)).where(User.role == UserRole.USER.value)) or 0
@@ -218,6 +305,10 @@ def get_super_admin_dashboard(db: Session) -> dict[str, Any]:
         for sub, eq_name, eq_ident, adm_name, usr_name in recent_sub_rows
     ]
 
+    rating_profile, rating_profile_by_equipment, equipment_stats = _compute_rating_and_equipment_charts(
+        db, admin_id=None
+    )
+
     return {
         "kpis": {
             "total_admins": total_admins,
@@ -238,6 +329,9 @@ def get_super_admin_dashboard(db: Session) -> dict[str, Any]:
         ],
         "submission_trends": submission_trends,
         "classification_stats": classification_stats,
+        "rating_profile": rating_profile,
+        "rating_profile_by_equipment": rating_profile_by_equipment,
+        "equipment_stats": equipment_stats,
         "admin_performance": admin_performance,
         "recent_distributions": recent_distributions,
         "recent_submissions": recent_submissions,
@@ -415,6 +509,10 @@ def get_admin_dashboard(db: Session, principal: PrincipalContext) -> dict[str, A
         for sub, eq_name, eq_ident, u_name in recent_sub_rows
     ]
 
+    rating_profile, rating_profile_by_equipment, equipment_stats = _compute_rating_and_equipment_charts(
+        db, admin_id=admin_id
+    )
+
     return {
         "kpis": {
             "total_distributions": total_distributions,
@@ -433,6 +531,9 @@ def get_admin_dashboard(db: Session, principal: PrincipalContext) -> dict[str, A
         "distribution_progress": distribution_progress,
         "user_performance": user_performance,
         "classification_analytics": classification_analytics,
+        "rating_profile": rating_profile,
+        "rating_profile_by_equipment": rating_profile_by_equipment,
+        "equipment_stats": equipment_stats,
         "recent_distributions": distribution_progress[:8],
         "recent_submissions": recent_submissions,
     }

@@ -17,8 +17,6 @@ import {
   CheckCircle2,
   Clock,
   FolderKanban,
-  FolderPlus,
-  UserPlus,
   Users,
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
@@ -54,21 +52,6 @@ export const AdminDashboardPage: React.FC = () => {
       <PageHeader
         title="Overview"
         description="Monitor your equipment distributions, field evaluators, and incoming feedback."
-        actions={
-          <>
-            <button onClick={() => navigate('/admin/users?new=1')} className="btn-secondary">
-              <UserPlus className="w-4 h-4" />
-              New User
-            </button>
-            <button
-              onClick={() => navigate('/admin/distributions?new=1')}
-              className="btn-primary"
-            >
-              <FolderPlus className="w-4 h-4" />
-              New Distribution
-            </button>
-          </>
-        }
       />
 
       {/* 4 Clean Consolidated Summary Cards */}
@@ -107,17 +90,9 @@ export const AdminDashboardPage: React.FC = () => {
       {/* 2 Clean Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
         <div className="lg:col-span-7 card-surface p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-sm font-bold text-ink">User Progress</h3>
-              <p className="text-xs text-muted">Submitted vs pending forms per user</p>
-            </div>
-            <button
-              onClick={() => navigate('/admin/analytics')}
-              className="text-xs font-semibold text-olive underline"
-            >
-              Full Reports
-            </button>
+          <div className="mb-4">
+            <h3 className="text-sm font-bold text-ink">User Progress</h3>
+            <p className="text-xs text-muted">Submitted vs pending forms per user</p>
           </div>
           <div className="h-60">
             <ResponsiveContainer width="100%" height="100%">

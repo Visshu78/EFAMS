@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  FileDown,
   Lock,
   Printer,
   Save,
@@ -307,20 +306,6 @@ export const UserFillFormPage: React.FC = () => {
               <Printer className="w-3.5 h-3.5" />
               Download Printable Form
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                downloadAuthenticatedReport(
-                  `/feedback-forms/${formId}/sample-handwritten-scan`,
-                  `${formContext.equipment.equipment_identifier}_sample_scan.pdf`
-                )
-              }
-              className="btn-secondary py-1.5 px-3 text-xs"
-              title="Download a sample handwritten scan for quick testing"
-            >
-              <FileDown className="w-3.5 h-3.5" />
-              Sample Scan
-            </button>
             <input
               ref={fileInputRef}
               type="file"
@@ -388,16 +373,11 @@ export const UserFillFormPage: React.FC = () => {
 
       {/* Review Banner */}
       {reviewMode && !isLocked && (
-        <div className="mb-5 p-4 rounded-md bg-chrome border border-gold flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-bold text-ink">Review Your Answers Before Submitting</h3>
-            <p className="text-xs text-muted mt-0.5">
-              Check all {totalSections} sections below. After submission, answers are locked.
-            </p>
-          </div>
-          <button onClick={() => setReviewMode(false)} className="btn-secondary text-xs">
-            Back to Edit
-          </button>
+        <div className="mb-5 p-4 rounded-md bg-chrome border border-gold">
+          <h3 className="text-sm font-bold text-ink">Review Your Answers Before Submitting</h3>
+          <p className="text-xs text-muted mt-0.5">
+            Check all {totalSections} sections below. After submission, answers are locked.
+          </p>
         </div>
       )}
 
