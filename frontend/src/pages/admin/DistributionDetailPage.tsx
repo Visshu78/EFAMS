@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CheckSquare, Eye, Search, UserCheck } from 'lucide-react';
+import { ArrowLeft, Bell, CheckSquare, Eye, Search, UserCheck } from 'lucide-react';
 import { apiRequest, ApiError } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { DynamicFormRenderer } from '../../components/forms/DynamicFormRenderer';
@@ -37,6 +37,10 @@ export const DistributionDetailPage: React.FC = () => {
 
   // View Submitted Response Modal
   const [submissionView, setSubmissionView] = useState<any | null>(null);
+  const [remindOpen, setRemindOpen] = useState(false);
+  const [remindMsg, setRemindMsg] = useState('');
+  const [reminding, setReminding] = useState(false);
+  const [remindBanner, setRemindBanner] = useState<string | null>(null);
 
   const loadDetail = async () => {
     if (!distributionId) return;
@@ -130,6 +134,32 @@ export const DistributionDetailPage: React.FC = () => {
     setSubmissionView(rec);
   };
 
+  const handleSendPendingReminder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!distributionId || !detail) return;
+    setReminding(true);
+    try {
+      const res = await apiRequest<{ sent_count: number }>('/notifications/send', {
+        method: 'POST',
+        body: JSON.stringify({
+          scope: 'DISTRIBUTION_PENDING',
+          distribution_id: distributionId,
+          title: `Reminder: ${detail.equipment_name} (${detail.reference_code})`,
+          message:
+            remindMsg.trim() ||
+            `Please complete and submit your pending feedback forms for ${detail.equipment_name} (${detail.reference_code}).`,
+        }),
+      });
+      setRemindOpen(false);
+      setRemindMsg('');
+      setRemindBanner(`Reminder sent to ${res.sent_count} pending evaluator(s).`);
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Unable to send reminder.');
+    } finally {
+      setReminding(false);
+    }
+  };
+
   if (!detail) {
     return <div className="card-surface p-8 text-center text-sm text-muted">Loading distribution...</div>;
   }
@@ -155,6 +185,20 @@ export const DistributionDetailPage: React.FC = () => {
         actions={
           <>
             <StatusBadge status={detail.status} />
+            {(detail.pending_count ?? 0) > 0 && (
+              <button
+                onClick={() => {
+                  setRemindMsg(
+                    `Please complete and submit your pending feedback for ${detail.equipment_name} (${detail.reference_code}).`
+                  );
+                  setRemindOpen(true);
+                }}
+                className="btn-secondary text-xs"
+              >
+                <Bell className="w-3.5 h-3.5" />
+                Remind Pending
+              </button>
+            )}
             {isAdmin && detail.status === 'DRAFT' && (
               <button
                 onClick={() => handleActivateOrCancel('ACTIVE')}
@@ -531,6 +575,45 @@ export const DistributionDetailPage: React.FC = () => {
             />
           </div>
         )}
+      </Modal>
+
+      {remindBanner && (
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-olive text-white text-xs font-semibold shadow-elevated flex items-center gap-3">
+          <span>{remindBanner}</span>
+          <button onClick={() => setRemindBanner(null)} className="underline text-gold">
+            Close
+          </button>
+        </div>
+      )}
+
+      <Modal
+        open={remindOpen}
+        onClose={() => setRemindOpen(false)}
+        title={`Remind Pending Evaluators — ${detail.reference_code}`}
+        subtitle="Sends an in-app notification to every User / Sub-User who still has pending forms in this distribution."
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleSendPendingReminder} className="space-y-4">
+          <div>
+            <label className="label-text">Reminder Message</label>
+            <textarea
+              required
+              rows={3}
+              value={remindMsg}
+              onChange={(e) => setRemindMsg(e.target.value)}
+              className="input-field text-xs"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setRemindOpen(false)} className="btn-secondary text-xs">
+              Cancel
+            </button>
+            <button type="submit" disabled={reminding} className="btn-primary text-xs">
+              <Bell className="w-3.5 h-3.5" />
+              {reminding ? 'Sending...' : 'Send Reminder'}
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

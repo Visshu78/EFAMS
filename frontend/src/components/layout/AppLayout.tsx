@@ -23,6 +23,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest, ApiError } from '../../lib/api';
 import { UserRole } from '../../types/models';
+import { NotificationBell } from '../ui/NotificationBell';
 
 interface NavGroup {
   heading: string;
@@ -346,6 +347,7 @@ export const AppLayout: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
+              <NotificationBell />
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sage-bg text-sage-text border border-olive/25">
                 {user.role === 'USER' && user.parent_user_id ? 'Sub-User' : ROLE_LABELS[user.role]}
               </span>

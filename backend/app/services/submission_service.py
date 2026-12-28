@@ -532,6 +532,21 @@ def submit_final_feedback(
     db.flush()
     sync_distribution_derived_status(db, dist)
 
+    # Auto-notify owning Admin when a User/Sub-User submits locked feedback
+    if form.admin_id and form.admin_id != principal.user_id:
+        from app.services.notification_service import notify_users
+
+        notify_users(
+            db,
+            [form.admin_id],
+            title=f"Feedback Submitted: {dist.equipment_name}",
+            message=f"{principal.full_name} submitted locked feedback for {item.equipment_identifier if item else dist.equipment_name} ({sub_ref}).",
+            category="SUBMISSION",
+            sender_user_id=principal.user_id,
+            link_path=f"/admin/distributions/{dist.id}",
+            commit=False,
+        )
+
     log_activity(
         db,
         actor_id=principal.user_id,

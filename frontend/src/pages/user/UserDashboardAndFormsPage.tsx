@@ -5,6 +5,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  LabelList,
   Legend,
   Pie,
   PieChart,
@@ -91,7 +92,11 @@ export const UserDashboardPage: React.FC = () => {
     pending: su.pending_forms || 0,
   }));
   const showSubUserChart = !isSubUser && subUsersList.length > 0 && subUsersHaveForms;
-  const rightBarData = showSubUserChart ? subUserBarData : equipmentBarData;
+  const rightBarData = (showSubUserChart ? subUserBarData : equipmentBarData).map((item) => {
+    const tot = item.submitted + item.pending;
+    const pct = tot > 0 ? Math.round((item.submitted / tot) * 100) : 0;
+    return { ...item, progressLabel: `${item.submitted}/${tot} (${pct}%)` };
+  });
 
   return (
     <div>
@@ -208,14 +213,14 @@ export const UserDashboardPage: React.FC = () => {
             {rightBarData.length > 0 ? (
               <div style={{ height: Math.max(200, rightBarData.length * 46) }}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={rightBarData} layout="vertical" margin={{ left: 10 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C3" />
+                  <BarChart data={rightBarData} layout="vertical" margin={{ left: 10, right: 82 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C3" horizontal={false} />
                     <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#52594E' }} />
                     <YAxis
                       dataKey="name"
                       type="category"
                       width={140}
-                      tick={{ fontSize: 11, fill: '#1B2118' }}
+                      tick={{ fontSize: 11, fontWeight: 600, fill: '#1B2118' }}
                     />
                     <Tooltip
                       cursor={{ fill: '#EFECE2', opacity: 0.7 }}
@@ -233,8 +238,15 @@ export const UserDashboardPage: React.FC = () => {
                       stackId="a"
                       fill="#D4AF37"
                       maxBarSize={26}
-                      radius={[0, 4, 4, 0]}
-                    />
+                      radius={[0, 3, 3, 0]}
+                    >
+                      <LabelList
+                        dataKey="progressLabel"
+                        position="right"
+                        offset={8}
+                        style={{ fontSize: 11, fontWeight: 700, fill: '#1B2118' }}
+                      />
+                    </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>

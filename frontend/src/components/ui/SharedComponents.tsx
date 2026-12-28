@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export const KpiCard: React.FC<{
@@ -134,8 +135,8 @@ export const Modal: React.FC<{
   children: React.ReactNode;
 }> = ({ open, onClose, title, subtitle, maxWidth = 'max-w-2xl', children }) => {
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 backdrop-blur-sm">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-ink/55 backdrop-blur-sm">
       <div
         className={`w-full ${maxWidth} max-h-[90vh] flex flex-col bg-surface border border-khakiborder rounded-xl shadow-elevated overflow-hidden`}
       >
@@ -155,7 +156,8 @@ export const Modal: React.FC<{
         </div>
         <div className="p-5 overflow-y-auto">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

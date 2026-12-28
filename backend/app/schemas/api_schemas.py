@@ -308,3 +308,12 @@ class GenerateAISummaryRequest(BaseModel):
     category_id: Optional[str] = None
     date_from: Optional[date] = None
     date_to: Optional[date] = None
+
+
+class SendNotificationRequest(BaseModel):
+    scope: Literal["USERS", "DISTRIBUTION_PENDING", "UNIT", "SYSTEM"] = "USERS"
+    user_ids: List[str] = Field(default_factory=list)
+    distribution_id: Optional[str] = None
+    title: str = Field(min_length=2, max_length=160)
+    message: str = Field(min_length=2, max_length=1500)
+    link_path: Optional[str] = Field(default=None, max_length=255)

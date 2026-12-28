@@ -513,6 +513,25 @@ def submit_password_reset_request(
         db.flush()
         req_id = req.id
 
+    # Auto-notify Super Admin(s) of incoming offline password reset request
+    from app.services.notification_service import notify_users
+
+    super_admin_ids = list(
+        db.scalars(
+            select(User.id).where(User.role == UserRole.SUPER_ADMIN.value, User.is_active.is_(True))
+        ).all()
+    )
+    notify_users(
+        db,
+        super_admin_ids,
+        title="Password Reset Requested",
+        message=f"{user.full_name} (@{user.username}) requested an offline password reset.",
+        category="PASSWORD_RESET",
+        sender_user_id=user.id,
+        link_path="/super-admin/admins",
+        commit=False,
+    )
+
     log_activity(
         db,
         actor_id=user.id,

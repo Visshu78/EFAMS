@@ -31,6 +31,7 @@ from app.schemas.api_schemas import (
     ResetCredentialRequest,
     ResolvePasswordResetRequest,
     SaveDraftRequest,
+    SendNotificationRequest,
     SessionOut,
     UpdateAccountRequest,
     UpdateCategoryRequest,
@@ -1069,3 +1070,60 @@ def preview_database_table(
         "columns": columns,
         "rows": rows,
     }
+
+
+# =========================================================
+# 10. IN-APP NOTIFICATIONS & REMINDERS
+# =========================================================
+
+@api_router.get("/notifications", tags=["Notifications"])
+def get_my_notifications(
+    limit: int = 40,
+    principal: PrincipalContext = Depends(get_current_principal),
+    db: Session = Depends(get_db),
+):
+    from app.services import notification_service
+
+    return notification_service.list_notifications(db, principal, limit=limit)
+
+
+@api_router.get("/notifications/targets", tags=["Notifications"])
+def get_notification_targets(
+    principal: PrincipalContext = Depends(get_current_principal),
+    db: Session = Depends(get_db),
+):
+    from app.services import notification_service
+
+    return notification_service.list_notifiable_targets(db, principal)
+
+
+@api_router.post("/notifications/send", status_code=status.HTTP_201_CREATED, tags=["Notifications"])
+def send_notification_or_reminder(
+    payload: SendNotificationRequest,
+    principal: PrincipalContext = Depends(get_current_principal),
+    db: Session = Depends(get_db),
+):
+    from app.services import notification_service
+
+    return notification_service.send_manual_notification(db, principal, payload)
+
+
+@api_router.post("/notifications/{notification_id}/read", tags=["Notifications"])
+def mark_one_notification_read(
+    notification_id: str,
+    principal: PrincipalContext = Depends(get_current_principal),
+    db: Session = Depends(get_db),
+):
+    from app.services import notification_service
+
+    return notification_service.mark_notification_read(db, principal, notification_id)
+
+
+@api_router.post("/notifications/read-all", tags=["Notifications"])
+def mark_all_my_notifications_read(
+    principal: PrincipalContext = Depends(get_current_principal),
+    db: Session = Depends(get_db),
+):
+    from app.services import notification_service
+
+    return notification_service.mark_all_notifications_read(db, principal)

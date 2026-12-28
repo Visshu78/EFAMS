@@ -269,6 +269,25 @@ def create_distribution(
     db.execute(insert(EquipmentItem), item_rows)
     db.execute(insert(FeedbackForm), form_rows)
 
+    # Auto-notify every User / Sub-User assigned units in this new distribution
+    from collections import Counter
+    from app.services.notification_service import notify_users
+
+    assigned_counts = Counter(row["assigned_user_id"] for row in item_rows if row["assigned_user_id"])
+    for uid, u_cnt in assigned_counts.items():
+        if uid == principal.user_id:
+            continue
+        notify_users(
+            db,
+            [uid],
+            title=f"New Equipment Assigned: {dist.equipment_name}",
+            message=f"{principal.full_name} assigned {u_cnt} unit(s) of {dist.equipment_name} ({dist.reference_code}) for feedback.",
+            category="ASSIGNMENT",
+            sender_user_id=principal.user_id,
+            link_path="/user/forms",
+            commit=False,
+        )
+
     log_activity(
         db,
         actor_id=principal.user_id,

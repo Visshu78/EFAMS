@@ -5,6 +5,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  LabelList,
   Legend,
   Pie,
   PieChart,
@@ -176,6 +177,19 @@ export const AnalyticsReportsPage: React.FC = () => {
       : ratedEquipments[0] || '';
   const activeRatingEntry = activeRatingEqpt ? eqptRatingMap[activeRatingEqpt] : null;
   const activeRatingProfile = activeRatingEntry ? activeRatingEntry.profile : [];
+
+  const eqptStatsLabeled = (data.equipment_stats || []).map((item: any) => {
+    const sub = Number(item.submitted || 0);
+    const tot = Number(item.total ?? sub + Number(item.pending || 0));
+    const pct = tot > 0 ? Math.round((sub / tot) * 100) : 0;
+    return { ...item, progressLabel: `${sub}/${tot} (${pct}%)` };
+  });
+  const classStatsLabeled = (data.classification_stats || []).map((item: any) => {
+    const sub = Number(item.submitted || 0);
+    const tot = Number(item.total_quantity ?? sub + Number(item.pending || 0));
+    const pct = tot > 0 ? Math.round((sub / tot) * 100) : 0;
+    return { ...item, progressLabel: `${sub}/${tot} (${pct}%)` };
+  });
 
   return (
     <div>
@@ -649,16 +663,16 @@ export const AnalyticsReportsPage: React.FC = () => {
                 Submitted vs pending feedback forms per inducted equipment
               </p>
               <div className="max-h-72 overflow-y-auto pr-1">
-                <div style={{ height: Math.max(240, (data.equipment_stats || []).length * 48) }}>
+                <div style={{ height: Math.max(240, eqptStatsLabeled.length * 48) }}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.equipment_stats || []} layout="vertical" margin={{ left: 10 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C3" />
+                    <BarChart data={eqptStatsLabeled} layout="vertical" margin={{ left: 10, right: 82 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C3" horizontal={false} />
                       <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#52594E' }} />
                       <YAxis
                         dataKey="equipment"
                         type="category"
                         width={145}
-                        tick={{ fontSize: 11, fill: '#1B2118' }}
+                        tick={{ fontSize: 11, fontWeight: 600, fill: '#1B2118' }}
                       />
                       <Tooltip
                         cursor={{ fill: '#EFECE2', opacity: 0.7 }}
@@ -669,15 +683,22 @@ export const AnalyticsReportsPage: React.FC = () => {
                         }}
                       />
                       <Legend wrapperStyle={{ fontSize: '12px' }} />
-                      <Bar dataKey="submitted" name="Submitted" stackId="a" fill="#3F4A36" maxBarSize={28} />
+                      <Bar dataKey="submitted" name="Submitted" stackId="a" fill="#3F4A36" maxBarSize={26} />
                       <Bar
                         dataKey="pending"
                         name="Pending"
                         stackId="a"
                         fill="#D4AF37"
-                        maxBarSize={28}
-                        radius={[0, 4, 4, 0]}
-                      />
+                        maxBarSize={26}
+                        radius={[0, 3, 3, 0]}
+                      >
+                        <LabelList
+                          dataKey="progressLabel"
+                          position="right"
+                          offset={8}
+                          style={{ fontSize: 11, fontWeight: 700, fill: '#1B2118' }}
+                        />
+                      </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -693,16 +714,16 @@ export const AnalyticsReportsPage: React.FC = () => {
                 Submitted vs pending assessments grouped by class
               </p>
               <div className="max-h-72 overflow-y-auto pr-1">
-                <div style={{ height: Math.max(240, (data.classification_stats || []).length * 48) }}>
+                <div style={{ height: Math.max(240, classStatsLabeled.length * 48) }}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.classification_stats} layout="vertical" margin={{ left: 10 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C3" />
+                    <BarChart data={classStatsLabeled} layout="vertical" margin={{ left: 10, right: 82 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C3" horizontal={false} />
                       <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#52594E' }} />
                       <YAxis
                         dataKey="classification"
                         type="category"
                         width={145}
-                        tick={{ fontSize: 11, fill: '#1B2118' }}
+                        tick={{ fontSize: 11, fontWeight: 600, fill: '#1B2118' }}
                       />
                       <Tooltip
                         cursor={{ fill: '#EFECE2', opacity: 0.7 }}
@@ -713,15 +734,22 @@ export const AnalyticsReportsPage: React.FC = () => {
                         }}
                       />
                       <Legend wrapperStyle={{ fontSize: '12px' }} />
-                      <Bar dataKey="submitted" name="Submitted" stackId="a" fill="#3F4A36" maxBarSize={28} />
+                      <Bar dataKey="submitted" name="Submitted" stackId="a" fill="#3F4A36" maxBarSize={26} />
                       <Bar
                         dataKey="pending"
                         name="Pending"
                         stackId="a"
                         fill="#D4AF37"
-                        maxBarSize={28}
-                        radius={[0, 4, 4, 0]}
-                      />
+                        maxBarSize={26}
+                        radius={[0, 3, 3, 0]}
+                      >
+                        <LabelList
+                          dataKey="progressLabel"
+                          position="right"
+                          offset={8}
+                          style={{ fontSize: 11, fontWeight: 700, fill: '#1B2118' }}
+                        />
+                      </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -797,16 +825,16 @@ export const AnalyticsReportsPage: React.FC = () => {
                 Submitted vs pending feedback forms across your distributions
               </p>
               <div className="max-h-72 overflow-y-auto pr-1">
-                <div style={{ height: Math.max(240, (data.equipment_stats || []).length * 48) }}>
+                <div style={{ height: Math.max(240, eqptStatsLabeled.length * 48) }}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.equipment_stats || []} layout="vertical" margin={{ left: 10 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C3" />
+                    <BarChart data={eqptStatsLabeled} layout="vertical" margin={{ left: 10, right: 82 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C3" horizontal={false} />
                       <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#52594E' }} />
                       <YAxis
                         dataKey="equipment"
                         type="category"
                         width={145}
-                        tick={{ fontSize: 11, fill: '#1B2118' }}
+                        tick={{ fontSize: 11, fontWeight: 600, fill: '#1B2118' }}
                       />
                       <Tooltip
                         cursor={{ fill: '#EFECE2', opacity: 0.7 }}
@@ -817,15 +845,22 @@ export const AnalyticsReportsPage: React.FC = () => {
                         }}
                       />
                       <Legend wrapperStyle={{ fontSize: '12px' }} />
-                      <Bar dataKey="submitted" name="Submitted" stackId="a" fill="#3F4A36" maxBarSize={28} />
+                      <Bar dataKey="submitted" name="Submitted" stackId="a" fill="#3F4A36" maxBarSize={26} />
                       <Bar
                         dataKey="pending"
                         name="Pending"
                         stackId="a"
                         fill="#D4AF37"
-                        maxBarSize={28}
-                        radius={[0, 4, 4, 0]}
-                      />
+                        maxBarSize={26}
+                        radius={[0, 3, 3, 0]}
+                      >
+                        <LabelList
+                          dataKey="progressLabel"
+                          position="right"
+                          offset={8}
+                          style={{ fontSize: 11, fontWeight: 700, fill: '#1B2118' }}
+                        />
+                      </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
