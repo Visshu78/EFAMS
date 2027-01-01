@@ -10,7 +10,12 @@ import { UserSummary } from '../types/models';
 interface AuthContextValue {
   user: UserSummary | null;
   loading: boolean;
-  login: (username: string, password: string) => Promise<UserSummary>;
+  login: (
+    username: string,
+    password: string,
+    captchaId?: string,
+    captchaAnswer?: string
+  ) => Promise<UserSummary>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -53,10 +58,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => window.removeEventListener('efams:unauthorized', onUnauth);
   }, []);
 
-  const login = async (username: string, password: string): Promise<UserSummary> => {
+  const login = async (
+    username: string,
+    password: string,
+    captchaId?: string,
+    captchaAnswer?: string
+  ): Promise<UserSummary> => {
     const data = await apiRequest('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({
+        username,
+        password,
+        captcha_id: captchaId,
+        captcha_answer: captchaAnswer,
+      }),
     });
     storeAuthSession(data.access_token, data.refresh_token, data.user);
     setUser(data.user);

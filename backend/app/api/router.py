@@ -44,6 +44,7 @@ from app.services import (
     activity_service,
     analytics_service,
     auth_service,
+    captcha_service,
     distribution_service,
     equipment_service,
     form_builder_service,
@@ -59,6 +60,11 @@ api_router = APIRouter(prefix="/api/v1")
 # 1. AUTHENTICATION & PROFILE
 # =========================================================
 
+@api_router.get("/auth/captcha", tags=["Authentication"])
+def get_login_captcha():
+    return captcha_service.generate_captcha()
+
+
 @api_router.post("/auth/login", response_model=AuthTokensOut, tags=["Authentication"])
 def login(
     payload: LoginRequest,
@@ -66,6 +72,10 @@ def login(
     _: None = Depends(check_auth_rate_limit),
     db: Session = Depends(get_db),
 ):
+    captcha_service.verify_and_consume_captcha(
+        captcha_id=payload.captcha_id,
+        captcha_answer=payload.captcha_answer,
+    )
     ip = request.client.host if request.client else None
     ua = request.headers.get("user-agent")
     return auth_service.authenticate_user(

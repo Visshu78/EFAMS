@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, HelpCircle, KeyRound, Lock, Shield } from 'lucide-react';
+import { CheckCircle2, HelpCircle, KeyRound, Lock, RefreshCw, Shield } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, ApiError } from '../lib/api';
 import { Modal } from '../components/ui/SharedComponents';
@@ -12,9 +12,35 @@ export const LoginPage: React.FC = () => {
   const timedOut = searchParams.get('timeout') === '1';
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [captchaId, setCaptchaId] = useState('');
+  const [captchaImage, setCaptchaImage] = useState('');
+  const [captchaAnswer, setCaptchaAnswer] = useState('');
+  const [captchaLoading, setCaptchaLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showDemoAccounts, setShowDemoAccounts] = useState(false);
+
+  const loadCaptcha = useCallback(async () => {
+    setCaptchaLoading(true);
+    try {
+      const res = await apiRequest<{ captcha_id: string; image_data_url: string }>(
+        '/auth/captcha',
+        { method: 'GET' },
+        false
+      );
+      setCaptchaId(res.captcha_id);
+      setCaptchaImage(res.image_data_url);
+      setCaptchaAnswer('');
+    } catch {
+      setCaptchaImage('');
+    } finally {
+      setCaptchaLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCaptcha();
+  }, [loadCaptcha]);
 
   // Offline Chain-of-Command Forgot Password Modal
   const [forgotOpen, setForgotOpen] = useState(false);
@@ -54,7 +80,7 @@ export const LoginPage: React.FC = () => {
     setError(null);
     setSubmitting(true);
     try {
-      const loggedInUser = await login(username, password);
+      const loggedInUser = await login(username, password, captchaId, captchaAnswer);
       if (loggedInUser.role === 'SUPER_ADMIN') {
         navigate('/super-admin/dashboard', { replace: true });
       } else if (loggedInUser.role === 'ADMIN') {
@@ -68,6 +94,8 @@ export const LoginPage: React.FC = () => {
       } else {
         setError('Unable to reach authentication service.');
       }
+      // CAPTCHA is single-use: always issue a fresh challenge after any failed login
+      await loadCaptcha();
     } finally {
       setSubmitting(false);
     }
@@ -165,7 +193,51 @@ export const LoginPage: React.FC = () => {
                 />
               </div>
 
-              <button type="submit" disabled={submitting} className="btn-primary w-full py-2.5">
+              <div>
+                <label className="label-text" htmlFor="captcha-input">
+                  Security Verification (CAPTCHA)
+                </label>
+                <div className="flex items-center gap-2 mb-2">
+                  <div className="h-12 flex-1 rounded-lg border border-khakiborder bg-subtle flex items-center justify-center overflow-hidden select-none">
+                    {captchaImage ? (
+                      <img
+                        src={captchaImage}
+                        alt="Security CAPTCHA"
+                        className="h-full w-auto object-contain"
+                        draggable={false}
+                      />
+                    ) : (
+                      <span className="text-xs text-muted">
+                        {captchaLoading ? 'Generating...' : 'Unavailable'}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={loadCaptcha}
+                    disabled={captchaLoading}
+                    title="Refresh CAPTCHA"
+                    aria-label="Refresh CAPTCHA"
+                    className="h-12 w-12 shrink-0 rounded-lg border border-khakiborder bg-subtle hover:bg-chrome text-ink flex items-center justify-center transition-colors disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${captchaLoading ? 'animate-spin' : ''}`} />
+                  </button>
+                </div>
+                <input
+                  id="captcha-input"
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={8}
+                  required
+                  value={captchaAnswer}
+                  onChange={(e) => setCaptchaAnswer(e.target.value.toUpperCase())}
+                  placeholder="Enter 5-character code"
+                  className="input-field tracking-[0.22em] font-semibold uppercase"
+                />
+              </div>
+
+              <button type="submit" disabled={submitting || !captchaId} className="btn-primary w-full py-2.5">
                 <Lock className="w-4 h-4" />
                 {submitting ? 'Authenticating...' : 'Authenticate & Enter Portal'}
               </button>

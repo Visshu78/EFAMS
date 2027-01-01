@@ -10,6 +10,8 @@ from pydantic import BaseModel, Field, field_validator
 class LoginRequest(BaseModel):
     username: str = Field(..., min_length=2, max_length=80)
     password: str = Field(..., min_length=4, max_length=128)
+    captcha_id: Optional[str] = Field(default=None, max_length=128)
+    captcha_answer: Optional[str] = Field(default=None, max_length=16)
 
 
 class RefreshTokenRequest(BaseModel):

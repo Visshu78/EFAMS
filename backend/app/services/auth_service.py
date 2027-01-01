@@ -167,6 +167,19 @@ def authenticate_user(
 
     raw_refresh, refresh_hash = generate_refresh_token()
     now = datetime.now(timezone.utc)
+
+    # Enforce strict Single-Device Login: revoke all previously active sessions for this user
+    prev_sessions = db.scalars(
+        select(UserSession).where(
+            UserSession.user_id == user.id,
+            UserSession.revoked_at.is_(None),
+        )
+    ).all()
+    revoked_prev_count = 0
+    for prev_s in prev_sessions:
+        prev_s.revoked_at = now
+        revoked_prev_count += 1
+
     session_row = UserSession(
         user_id=user.id,
         refresh_token_hash=refresh_hash,
