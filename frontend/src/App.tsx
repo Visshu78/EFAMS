@@ -19,6 +19,7 @@ import { UserManagementPage } from './pages/admin/UserManagementPage';
 import { DistributionsPage } from './pages/admin/DistributionsPage';
 import { DistributionDetailPage } from './pages/admin/DistributionDetailPage';
 import { EquipmentManagementPage } from './pages/admin/EquipmentManagementPage';
+import { PendingApprovalsPage } from './pages/admin/PendingApprovalsPage';
 import {
   UserDashboardPage,
   UserFormsListPage,
@@ -216,6 +217,14 @@ export const App: React.FC = () => {
               element={
                 <ProtectedRoute allowedRoles={['ADMIN']}>
                   <EquipmentManagementPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/approvals"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <PendingApprovalsPage />
                 </ProtectedRoute>
               }
             />

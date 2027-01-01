@@ -847,13 +847,24 @@ async def extract_uploaded_handwritten_scan(
         "version_number": str(ctx["template_version"]["version_number"]),
     }
 
-    result = await run_in_threadpool(
-        extract_handwritten_scan_to_sections,
-        schema_json=ctx["template_version"]["schema_json"],
-        meta=meta,
-        file_bytes=sanitized_bytes,
-        filename=f"sanitized_scan{safe_ext}",
-    )
+    import logging
+
+    try:
+        result = await run_in_threadpool(
+            extract_handwritten_scan_to_sections,
+            schema_json=ctx["template_version"]["schema_json"],
+            meta=meta,
+            file_bytes=sanitized_bytes,
+            filename=f"sanitized_scan{safe_ext}",
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        logging.getLogger(__name__).exception("Handwritten OCR extraction failed")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Offline OCR engine is temporarily unavailable. Please try again.",
+        )
 
     # Automatically persist extracted answers into draft_response_json for step-by-step user review
     submission_service.save_feedback_draft(
@@ -947,20 +958,52 @@ def get_submission_record(
     return submission_service.get_submission_detail(db, principal, submission_or_form_id)
 
 
+@api_router.get("/submissions/{submission_or_form_id}/pdf", tags=["Feedback Management"])
+def view_submission_pdf(
+    submission_or_form_id: str,
+    principal: PrincipalContext = Depends(get_current_principal),
+    db: Session = Depends(get_db),
+):
+    from app.services.submission_pdf_service import generate_submission_pdf
+
+    if principal.role == UserRole.USER:
+        detail = submission_service.get_feedback_form_for_filling(db, principal, submission_or_form_id)
+    else:
+        try:
+            detail = submission_service.get_submission_detail(db, principal, submission_or_form_id)
+        except HTTPException:
+            detail = submission_service.get_feedback_form_for_filling(db, principal, submission_or_form_id)
+
+    pdf_bytes = generate_submission_pdf(detail)
+    ref = (
+        (detail.get("submission") or {}).get("submission_reference")
+        or (detail.get("equipment") or {}).get("equipment_identifier")
+        or "submission"
+    )
+    safe_ref = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in str(ref))
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="PARAKH_{safe_ref}.pdf"'},
+    )
+
+
 @api_router.get("/dashboard/super-admin", tags=["Dashboards & Analytics"])
 def super_admin_dashboard(
+    user_id: Optional[str] = None,
     principal: PrincipalContext = Depends(require_roles(UserRole.SUPER_ADMIN)),
     db: Session = Depends(get_db),
 ):
-    return analytics_service.get_super_admin_dashboard(db)
+    return analytics_service.get_super_admin_dashboard(db, user_id=user_id or None)
 
 
 @api_router.get("/dashboard/admin", tags=["Dashboards & Analytics"])
 def admin_dashboard(
+    user_id: Optional[str] = None,
     principal: PrincipalContext = Depends(require_roles(UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ):
-    return analytics_service.get_admin_dashboard(db, principal)
+    return analytics_service.get_admin_dashboard(db, principal, user_id=user_id or None)
 
 
 @api_router.get("/dashboard/user", tags=["Dashboards & Analytics"])
@@ -1016,6 +1059,7 @@ def generate_ai_summary(
     principal: PrincipalContext = Depends(require_roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: Session = Depends(get_db),
 ):
+    import logging
     from app.services.ai_engine_service import generate_ai_feedback_summary
 
     try:
@@ -1024,11 +1068,19 @@ def generate_ai_summary(
             principal,
             distribution_id=payload.distribution_id or None,
             category_id=payload.category_id or None,
+            equipment_name=payload.equipment_name or None,
+            user_id=payload.user_id or None,
             date_from=payload.date_from,
             date_to=payload.date_to,
         )
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"AI Summary error: {type(exc).__name__}: {exc}")
+    except HTTPException:
+        raise
+    except Exception:
+        logging.getLogger(__name__).exception("AI summary generation failed")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Offline AI analysis engine is temporarily unavailable. Please try again.",
+        )
 
 
 # =========================================================

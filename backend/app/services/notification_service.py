@@ -27,22 +27,40 @@ def notify_users(
     sender_user_id: Optional[str] = None,
     link_path: Optional[str] = None,
     commit: bool = False,
+    log_audit: bool = True,
 ) -> int:
-    """Creates in-app notification rows for each unique recipient_id (skips sender if self-only)."""
+    """Creates in-app notification rows for each unique recipient_id and logs system notification audit trail."""
     unique_ids = list(dict.fromkeys(rid for rid in recipient_ids if rid))
     if not unique_ids:
         return 0
+    clean_title = title.strip()[:180]
+    clean_msg = message.strip()[:2000]
     for rid in unique_ids:
         db.add(
             Notification(
                 recipient_user_id=rid,
                 sender_user_id=sender_user_id,
-                title=title.strip()[:180],
-                message=message.strip()[:2000],
+                title=clean_title,
+                message=clean_msg,
                 category=category,
                 link_path=link_path,
                 is_read=False,
             )
+        )
+    if log_audit:
+        sender = db.get(User, sender_user_id) if sender_user_id else None
+        log_activity(
+            db,
+            actor_id=sender.id if sender else None,
+            actor_role=sender.role if sender else "SYSTEM",
+            action="SYSTEM_NOTIFICATION_SENT",
+            entity_type="Notification",
+            entity_id=None,
+            metadata_json={
+                "title": clean_title,
+                "category": category,
+                "recipient_count": len(unique_ids),
+            },
         )
     if commit:
         db.commit()
@@ -198,11 +216,59 @@ def list_notifiable_targets(db: Session, principal: PrincipalContext) -> dict[st
                 }
             )
 
+    branches_out = []
+    if principal.is_super_admin:
+        admins = db.scalars(
+            select(User)
+            .where(User.role == UserRole.ADMIN.value, User.is_active.is_(True))
+            .order_by(User.full_name.asc())
+        ).all()
+        for adm in admins:
+            direct_ids = set(
+                db.scalars(
+                    select(User.id).where(
+                        User.is_active.is_(True),
+                        User.created_by_admin_id == adm.id,
+                    )
+                ).all()
+            )
+            dist_user_ids = set(
+                db.scalars(
+                    select(FeedbackForm.assigned_user_id)
+                    .where(
+                        FeedbackForm.admin_id == adm.id,
+                        FeedbackForm.assigned_user_id.is_not(None),
+                    )
+                    .distinct()
+                ).all()
+            )
+            member_ids = {adm.id} | direct_ids | {uid for uid in dist_user_ids if uid}
+            if member_ids:
+                sub_ids = set(
+                    db.scalars(
+                        select(User.id).where(
+                            User.is_active.is_(True),
+                            User.parent_user_id.in_(member_ids),
+                        )
+                    ).all()
+                )
+                member_ids |= sub_ids
+            branches_out.append(
+                {
+                    "id": adm.id,
+                    "full_name": adm.full_name,
+                    "username": adm.username,
+                    "unit_designation": adm.unit_designation or "",
+                    "member_count": len(member_ids),
+                }
+            )
+
     return {
         "can_send": principal.is_super_admin or principal.is_admin or len(users_out) > 0,
         "can_broadcast_system": principal.is_super_admin or principal.is_admin,
         "users": users_out,
         "distributions": dists_out,
+        "branches": branches_out,
     }
 
 
@@ -263,9 +329,49 @@ def send_manual_notification(
             default_link = "/user/forms"
 
     elif payload.scope == "UNIT":
-        recipient_ids = [u.id for u in allowed_pool]
+        if principal.is_super_admin:
+            if not payload.branch_admin_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Select a branch to notify.",
+                )
+            branch_admin = db.get(User, payload.branch_admin_id)
+            if not branch_admin or branch_admin.role != UserRole.ADMIN.value or not branch_admin.is_active:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Selected branch not found.")
+            direct_ids = set(
+                db.scalars(
+                    select(User.id).where(
+                        User.is_active.is_(True),
+                        User.created_by_admin_id == branch_admin.id,
+                    )
+                ).all()
+            )
+            dist_user_ids = set(
+                db.scalars(
+                    select(FeedbackForm.assigned_user_id)
+                    .where(
+                        FeedbackForm.admin_id == branch_admin.id,
+                        FeedbackForm.assigned_user_id.is_not(None),
+                    )
+                    .distinct()
+                ).all()
+            )
+            branch_member_ids = {branch_admin.id} | direct_ids | {uid for uid in dist_user_ids if uid}
+            sub_ids = set(
+                db.scalars(
+                    select(User.id).where(
+                        User.is_active.is_(True),
+                        User.parent_user_id.in_(branch_member_ids),
+                    )
+                ).all()
+            )
+            branch_member_ids |= sub_ids
+            branch_member_ids.discard(principal.user_id)
+            recipient_ids = list(branch_member_ids)
+        else:
+            recipient_ids = [u.id for u in allowed_pool]
         if not recipient_ids:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No active users found in your unit.")
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No active recipients found in this branch.")
         if not default_link:
             default_link = "/user/forms"
 
@@ -288,6 +394,7 @@ def send_manual_notification(
         sender_user_id=principal.user_id,
         link_path=default_link,
         commit=False,
+        log_audit=False,
     )
 
     log_activity(

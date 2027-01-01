@@ -11,10 +11,11 @@ import {
   Search,
   Users,
 } from 'lucide-react';
-import { apiRequest, downloadAuthenticatedReport } from '../lib/api';
+import { apiRequest, downloadAuthenticatedReport, openAuthenticatedPdf } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { DynamicFormRenderer } from '../components/forms/DynamicFormRenderer';
 import {
+  ConfirmActionModal,
   EmptyState,
   Modal,
   PageHeader,
@@ -55,6 +56,10 @@ export const SubmissionsExplorerPage: React.FC = () => {
   const [detailModal, setDetailModal] = useState<any | null>(null);
   const [reviewRemarks, setReviewRemarks] = useState('');
   const [reviewing, setReviewing] = useState(false);
+  const [inlineReviewModal, setInlineReviewModal] = useState<{
+    formId: string;
+    decision: 'APPROVE' | 'REJECT';
+  } | null>(null);
 
   const buildQueryString = () => {
     const qs = new URLSearchParams();
@@ -114,6 +119,31 @@ export const SubmissionsExplorerPage: React.FC = () => {
     setReviewRemarks('');
     const rec = await apiRequest(`/submissions/${formId}`);
     setDetailModal(rec);
+  };
+
+  const handleInlineReview = (formId: string, decision: 'APPROVE' | 'REJECT') => {
+    setInlineReviewModal({ formId, decision });
+  };
+
+  const confirmInlineReview = async (remarks: string) => {
+    if (!inlineReviewModal) return;
+    setReviewing(true);
+    try {
+      await apiRequest(`/submissions/${inlineReviewModal.formId}/review`, {
+        method: 'POST',
+        body: JSON.stringify({
+          decision: inlineReviewModal.decision,
+          remarks: remarks || null,
+        }),
+      });
+      setInlineReviewModal(null);
+      fetchRecords();
+      window.dispatchEvent(new Event('parakh:notifications-updated'));
+    } catch (err: any) {
+      alert(err?.message || 'Unable to process review decision.');
+    } finally {
+      setReviewing(false);
+    }
   };
 
   const handleReviewDecision = async (decision: 'APPROVE' | 'REJECT') => {
@@ -658,13 +688,35 @@ export const SubmissionsExplorerPage: React.FC = () => {
                   </td>
                   <td className="py-3 px-4 text-right">
                     {r.status === 'SUBMITTED' ? (
-                      <button
-                        onClick={() => openDetail(r.feedback_form_id)}
-                        className="btn-secondary py-1 px-2.5 text-xs"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        View
-                      </button>
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        {r.approval_status !== 'APPROVED' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={reviewing}
+                              onClick={() => handleInlineReview(r.feedback_form_id, 'APPROVE')}
+                              className="btn-primary py-1 px-2.5 text-xs"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              disabled={reviewing}
+                              onClick={() => handleInlineReview(r.feedback_form_id, 'REJECT')}
+                              className="btn-danger py-1 px-2.5 text-xs"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        )}
+                        <button
+                          onClick={() => openDetail(r.feedback_form_id)}
+                          className="btn-secondary py-1 px-2.5 text-xs"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          View
+                        </button>
+                      </div>
                     ) : (
                       <span className="text-xs text-muted">Pending</span>
                     )}
@@ -675,6 +727,38 @@ export const SubmissionsExplorerPage: React.FC = () => {
           </table>
         </div>
       )}
+
+      <ConfirmActionModal
+        open={Boolean(inlineReviewModal)}
+        title={
+          inlineReviewModal?.decision === 'REJECT'
+            ? 'Reject & Return for Revision'
+            : 'Approve Submission'
+        }
+        description={
+          inlineReviewModal?.decision === 'REJECT'
+            ? 'This submission will be returned to the evaluator as an editable draft so they can revise and resubmit.'
+            : 'Approve and permanently lock this submission? The user will no longer be able to pull it back.'
+        }
+        confirmLabel={
+          inlineReviewModal?.decision === 'REJECT' ? 'Reject & Return' : 'Approve Submission'
+        }
+        confirmVariant={inlineReviewModal?.decision === 'REJECT' ? 'danger' : 'primary'}
+        inputLabel={
+          inlineReviewModal?.decision === 'REJECT'
+            ? 'Reason for Revision'
+            : 'Approval Note (Optional)'
+        }
+        inputPlaceholder={
+          inlineReviewModal?.decision === 'REJECT'
+            ? 'Explain what needs to be updated...'
+            : 'Optional note for the evaluator...'
+        }
+        inputRequired={inlineReviewModal?.decision === 'REJECT'}
+        loading={reviewing}
+        onClose={() => setInlineReviewModal(null)}
+        onConfirm={confirmInlineReview}
+      />
 
       <Modal
         open={Boolean(detailModal)}
@@ -704,23 +788,33 @@ export const SubmissionsExplorerPage: React.FC = () => {
                   placeholder="Optional approval note, or required reason if rejecting for revision..."
                   className="input-field text-xs"
                 />
-                <div className="flex flex-wrap justify-end gap-2">
+                <div className="flex flex-wrap justify-between items-center gap-2">
                   <button
                     type="button"
-                    disabled={reviewing}
-                    onClick={() => handleReviewDecision('REJECT')}
-                    className="btn-danger py-1.5 px-3 text-xs"
+                    onClick={() => openAuthenticatedPdf(`/submissions/${detailModal.feedback_form_id}/pdf`)}
+                    className="btn-secondary py-1.5 px-3 text-xs"
                   >
-                    {reviewing ? 'Processing...' : 'Reject & Return for Edit'}
+                    <Download className="w-3.5 h-3.5" />
+                    View as PDF
                   </button>
-                  <button
-                    type="button"
-                    disabled={reviewing}
-                    onClick={() => handleReviewDecision('APPROVE')}
-                    className="btn-primary py-1.5 px-3 text-xs"
-                  >
-                    {reviewing ? 'Processing...' : 'Approve Submission'}
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={reviewing}
+                      onClick={() => handleReviewDecision('REJECT')}
+                      className="btn-danger py-1.5 px-3 text-xs"
+                    >
+                      {reviewing ? 'Processing...' : 'Reject & Return for Edit'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewing}
+                      onClick={() => handleReviewDecision('APPROVE')}
+                      className="btn-primary py-1.5 px-3 text-xs"
+                    >
+                      {reviewing ? 'Processing...' : 'Approve Submission'}
+                    </button>
+                  </div>
                 </div>
               </div>
             ) : (
@@ -730,13 +824,23 @@ export const SubmissionsExplorerPage: React.FC = () => {
                     ? `Approved${detailModal.submission.reviewed_by_name ? ` by ${detailModal.submission.reviewed_by_name}` : ''}`
                     : 'Pending Admin Approval'}
                 </span>
-                <StatusBadge
-                  status={
-                    detailModal.submission.approval_status === 'APPROVED'
-                      ? 'APPROVED'
-                      : 'PENDING_APPROVAL'
-                  }
-                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openAuthenticatedPdf(`/submissions/${detailModal.feedback_form_id}/pdf`)}
+                    className="btn-secondary py-1 px-2.5 text-xs"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    View as PDF
+                  </button>
+                  <StatusBadge
+                    status={
+                      detailModal.submission.approval_status === 'APPROVED'
+                        ? 'APPROVED'
+                        : 'PENDING_APPROVAL'
+                    }
+                  />
+                </div>
               </div>
             )}
 

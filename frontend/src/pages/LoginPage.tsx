@@ -147,7 +147,7 @@ export const LoginPage: React.FC = () => {
 
               <div>
                 <label className="label-text" htmlFor="username">
-                  Service Username
+                  Username
                 </label>
                 <input
                   id="username"
@@ -156,7 +156,7 @@ export const LoginPage: React.FC = () => {
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Enter assigned username"
+                  placeholder="Enter username"
                   className="input-field"
                 />
               </div>
@@ -164,7 +164,7 @@ export const LoginPage: React.FC = () => {
               <div>
                 <div className="flex items-center justify-between">
                   <label className="label-text" htmlFor="password">
-                    Credential / Password
+                    Password
                   </label>
                   <button
                     type="button"
@@ -231,15 +231,15 @@ export const LoginPage: React.FC = () => {
                   maxLength={8}
                   required
                   value={captchaAnswer}
-                  onChange={(e) => setCaptchaAnswer(e.target.value.toUpperCase())}
-                  placeholder="Enter 5-character code"
-                  className="input-field tracking-[0.22em] font-semibold uppercase"
+                  onChange={(e) => setCaptchaAnswer(e.target.value)}
+                  placeholder="Enter 6-char code (case-sensitive)"
+                  className="input-field tracking-[0.2em] font-semibold"
                 />
               </div>
 
               <button type="submit" disabled={submitting || !captchaId} className="btn-primary w-full py-2.5">
                 <Lock className="w-4 h-4" />
-                {submitting ? 'Authenticating...' : 'Authenticate & Enter Portal'}
+                {submitting ? 'Signing in...' : 'Sign In'}
               </button>
 
               <div className="pt-2 border-t border-khakiborder">
@@ -362,8 +362,8 @@ export const LoginPage: React.FC = () => {
       <Modal
         open={forgotOpen}
         onClose={() => setForgotOpen(false)}
-        title="Request Password Reset"
-        subtitle="Air-gapped chain-of-command recovery — forwarded to your supervising administrator."
+        title="Forgot Password"
+        subtitle="Send a password reset request to the Super Admin."
         maxWidth="max-w-md"
       >
         {forgotResult ? (
@@ -371,14 +371,13 @@ export const LoginPage: React.FC = () => {
             <div className="p-3.5 rounded bg-sage-bg border border-olive/30 text-sm text-sage-text flex items-start gap-2.5">
               <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
               <div>
-                <p className="font-semibold">Request Logged</p>
+                <p className="font-semibold">Request Sent</p>
                 <p className="text-xs mt-1">{forgotResult}</p>
               </div>
             </div>
             <p className="text-xs text-muted">
-              Once approved, your supervising administrator will provide a one-time temporary
-              password via official channel. You will be prompted to set a new private password on
-              first login.
+              Once approved, the Super Admin will share a temporary password with you. You can set a
+              new password right after signing in.
             </p>
             <div className="flex justify-end">
               <button
@@ -386,7 +385,7 @@ export const LoginPage: React.FC = () => {
                 onClick={() => setForgotOpen(false)}
                 className="btn-primary"
               >
-                Return to Login
+                Back to Sign In
               </button>
             </div>
           </div>
@@ -398,30 +397,29 @@ export const LoginPage: React.FC = () => {
               </div>
             )}
             <div className="p-3 rounded bg-subtle border border-khakiborder text-xs text-muted">
-              All password reset requests (for both <strong className="text-ink">Field Users</strong>{' '}
-              and <strong className="text-ink">Formation Admins</strong>) are reviewed and approved
-              exclusively by <strong className="text-ink">HQ Super Admin</strong>.
+              All password reset requests are reviewed and approved by{' '}
+              <strong className="text-ink">HQ Super Admin</strong>.
             </div>
             <div>
-              <label className="label-text">Service Username *</label>
+              <label className="label-text">Username *</label>
               <input
                 type="text"
                 required
                 minLength={2}
                 value={forgotUsername}
                 onChange={(e) => setForgotUsername(e.target.value)}
-                placeholder="Enter your assigned username"
+                placeholder="Enter your username"
                 className="input-field"
               />
             </div>
             <div>
-              <label className="label-text">Unit / Contact Remark (Optional)</label>
+              <label className="label-text">Unit / Contact Note (Optional)</label>
               <textarea
                 rows={2}
                 maxLength={400}
                 value={forgotReason}
                 onChange={(e) => setForgotReason(e.target.value)}
-                placeholder="e.g., Unit designation or extension number for callback"
+                placeholder="e.g., Unit name or phone number"
                 className="input-field"
               />
             </div>
@@ -434,7 +432,7 @@ export const LoginPage: React.FC = () => {
                 Cancel
               </button>
               <button type="submit" disabled={forgotSubmitting} className="btn-primary">
-                {forgotSubmitting ? 'Submitting...' : 'Submit Reset Request'}
+                {forgotSubmitting ? 'Sending...' : 'Send Request'}
               </button>
             </div>
           </form>

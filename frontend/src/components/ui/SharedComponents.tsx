@@ -14,24 +14,23 @@ export const KpiCard: React.FC<{
     accent === 'crimson'
       ? 'border-l-4 border-l-crimson'
       : accent === 'gold'
-      ? 'border-l-4 border-l-gold'
-      : 'border-l-4 border-l-olive';
+        ? 'border-l-4 border-l-gold'
+        : 'border-l-4 border-l-olive';
 
   const iconTone =
     accent === 'crimson'
       ? 'bg-crimson/10 border-crimson/25 text-crimson'
       : accent === 'gold'
-      ? 'bg-gold/15 border-gold/40 text-ink'
-      : 'bg-sage-bg border-olive/20 text-olive';
+        ? 'bg-gold/15 border-gold/40 text-ink'
+        : 'bg-sage-bg border-olive/20 text-olive';
 
   return (
     <div
       onClick={onClick}
-      className={`card-surface p-5 ${borderAccent} ${
-        onClick
-          ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-elevated hover:border-olive/40 transition-all duration-200'
-          : ''
-      }`}
+      className={`card-surface p-5 ${borderAccent} ${onClick
+        ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-elevated hover:border-olive/40 transition-all duration-200'
+        : ''
+        }`}
     >
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -50,28 +49,29 @@ export const KpiCard: React.FC<{
 };
 
 export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
-  const normalized = (status || '').toUpperCase();
+  const raw = (status || '').toUpperCase();
+  const normalized = raw === 'IN_PROGRESS' ? 'PENDING' : raw;
   if (['SUBMITTED', 'COMPLETED', 'ACTIVE', 'APPROVED'].includes(normalized)) {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sage-bg text-sage-text border border-olive/25">
-        <span className="w-1.5 h-1.5 rounded-full bg-olive" />
-        {normalized.replace(/_/g, ' ')}
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300">
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+        {normalized.replace('_', ' ')}
       </span>
     );
   }
-  if (['IN_PROGRESS', 'ASSIGNED', 'PENDING_APPROVAL'].includes(normalized)) {
+  if (['ASSIGNED', 'PENDING_APPROVAL'].includes(normalized)) {
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-gold/15 text-ink border border-gold/50">
         <span className="w-1.5 h-1.5 rounded-full bg-gold" />
-        {normalized.replace(/_/g, ' ')}
+        {normalized.replace('_', ' ')}
       </span>
     );
   }
-  if (['CANCELLED', 'INACTIVE', 'UNASSIGNED', 'REJECTED'].includes(normalized)) {
+  if (['PENDING', 'CANCELLED', 'INACTIVE', 'UNASSIGNED'].includes(normalized)) {
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-crimson/10 text-crimson border border-crimson/30">
         <span className="w-1.5 h-1.5 rounded-full bg-crimson" />
-        {normalized.replace(/_/g, ' ')}
+        {normalized.replace('_', ' ')}
       </span>
     );
   }
@@ -79,7 +79,7 @@ export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
   return (
     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-chrome text-muted border border-khakiborder">
       <span className="w-1.5 h-1.5 rounded-full bg-muted/60" />
-      {normalized.replace(/_/g, ' ')}
+      {normalized.replace('_', ' ')}
     </span>
   );
 };
@@ -158,6 +158,91 @@ export const Modal: React.FC<{
       </div>
     </div>,
     document.body
+  );
+};
+
+export const ConfirmActionModal: React.FC<{
+  open: boolean;
+  title: string;
+  description?: string;
+  confirmLabel?: string;
+  confirmVariant?: 'primary' | 'danger';
+  inputLabel?: string;
+  inputPlaceholder?: string;
+  inputRequired?: boolean;
+  loading?: boolean;
+  onClose: () => void;
+  onConfirm: (inputValue: string) => void;
+}> = ({
+  open,
+  title,
+  description,
+  confirmLabel = 'Confirm',
+  confirmVariant = 'primary',
+  inputLabel,
+  inputPlaceholder,
+  inputRequired = false,
+  loading = false,
+  onClose,
+  onConfirm,
+}) => {
+  const [val, setVal] = React.useState('');
+  const [err, setErr] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (open) {
+      setVal('');
+      setErr(null);
+    }
+  }, [open]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (inputRequired && !val.trim()) {
+      setErr('Please enter a reason to continue.');
+      return;
+    }
+    setErr(null);
+    onConfirm(val.trim());
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title={title} maxWidth="max-w-md">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {description && <p className="text-sm text-ink leading-relaxed">{description}</p>}
+        {inputLabel && (
+          <div>
+            <label className="label-text">
+              {inputLabel} {inputRequired && <span className="text-crimson">*</span>}
+            </label>
+            <textarea
+              rows={3}
+              value={val}
+              onChange={(e) => {
+                setVal(e.target.value);
+                if (err) setErr(null);
+              }}
+              placeholder={inputPlaceholder}
+              className="input-field text-sm"
+              autoFocus
+            />
+            {err && <p className="text-xs font-semibold text-crimson mt-1">{err}</p>}
+          </div>
+        )}
+        <div className="flex items-center justify-end gap-2.5 pt-2">
+          <button type="button" onClick={onClose} disabled={loading} className="btn-secondary">
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={loading}
+            className={confirmVariant === 'danger' ? 'btn-danger' : 'btn-primary'}
+          >
+            {loading ? 'Processing...' : confirmLabel}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 };
 

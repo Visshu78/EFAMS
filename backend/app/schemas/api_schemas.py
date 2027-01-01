@@ -55,7 +55,7 @@ class ForgotPasswordRequestCreate(BaseModel):
 
 class ResolvePasswordResetRequest(BaseModel):
     action: Literal["APPROVE", "REJECT"]
-    temporary_password: Optional[str] = Field(default=None, min_length=8, max_length=128)
+    temporary_password: Optional[str] = Field(default=None, min_length=4, max_length=128)
     resolution_notes: Optional[str] = Field(default="", max_length=300)
 
 
@@ -85,7 +85,7 @@ class CreateAccountRequest(BaseModel):
     email: Optional[str] = Field(default=None, max_length=180)
     contact_info: Optional[str] = Field(default=None, max_length=120)
     unit_designation: Optional[str] = Field(default=None, max_length=160)
-    password: str = Field(..., min_length=8, max_length=128)
+    password: str = Field(..., min_length=4, max_length=128)
     is_active: bool = True
     admin_id: Optional[str] = None
     parent_user_id: Optional[str] = None
@@ -114,7 +114,7 @@ class UpdateAccountRequest(BaseModel):
 
 
 class ResetCredentialRequest(BaseModel):
-    new_password: str = Field(..., min_length=8, max_length=128)
+    new_password: str = Field(..., min_length=4, max_length=128)
 
 
 # ==========================================
@@ -308,6 +308,8 @@ class FinalSubmitRequest(BaseModel):
 class GenerateAISummaryRequest(BaseModel):
     distribution_id: Optional[str] = None
     category_id: Optional[str] = None
+    equipment_name: Optional[str] = None
+    user_id: Optional[str] = None
     date_from: Optional[date] = None
     date_to: Optional[date] = None
 
@@ -316,6 +318,7 @@ class SendNotificationRequest(BaseModel):
     scope: Literal["USERS", "DISTRIBUTION_PENDING", "UNIT", "SYSTEM"] = "USERS"
     user_ids: List[str] = Field(default_factory=list)
     distribution_id: Optional[str] = None
+    branch_admin_id: Optional[str] = None
     title: str = Field(min_length=2, max_length=160)
     message: str = Field(min_length=2, max_length=1500)
     link_path: Optional[str] = Field(default=None, max_length=255)

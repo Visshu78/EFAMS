@@ -50,13 +50,23 @@ async def lifespan(app: FastAPI):
             connection.execute(text("ALTER TABLE feedback_submissions ADD COLUMN review_remarks TEXT"))
     with SessionLocal() as db:
         initialize_database_seed(db)
-    # Pre-warm local GPU model in background so first OCR/Summary upload starts immediately (skipped in pytest/CPU)
-    if settings.PREWARM_AI_ON_STARTUP and "PYTEST_CURRENT_TEST" not in os.environ:
+    # Start private embedded AI engine (loopback-only, WebUI disabled, ephemeral 256-bit API key)
+    ai_runtime = None
+    if "PYTEST_CURRENT_TEST" not in os.environ:
         from app.services.ai_engine_service import gemma_runtime
 
-        gemma_runtime.warmup_async()
-    yield
+        ai_runtime = gemma_runtime
+        ai_runtime.start_private_engine()
+        if settings.PREWARM_AI_ON_STARTUP:
+            ai_runtime.warmup_async()
+    try:
+        yield
+    finally:
+        if ai_runtime is not None:
+            ai_runtime.stop_private_engine()
 
+
+_is_prod = settings.APP_ENV.strip().lower() == "production"
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -66,6 +76,9 @@ app = FastAPI(
         "Enforces strict multi-admin isolation, immutable versioned 7-section forms, "
         "and unit-level equipment tracking."
     ),
+    docs_url=None if _is_prod else "/docs",
+    redoc_url=None if _is_prod else "/redoc",
+    openapi_url=None if _is_prod else "/openapi.json",
     lifespan=lifespan,
 )
 

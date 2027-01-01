@@ -10,14 +10,17 @@ from typing import Dict, Optional, Tuple
 from fastapi import HTTPException, status
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-# Unambiguous alphanumeric alphabet (excludes 0/O, 1/I/l)
-_CAPTCHA_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-_CAPTCHA_LENGTH = 5
+# Visually distinct character sets so uppercase, lowercase, and digits are easy to tell apart
+_CAPTCHA_UPPER = "ABDEFGHJLMNQRTY"
+_CAPTCHA_LOWER = "abdefghjmnqrty"
+_CAPTCHA_DIGITS = "23456789"
+_CAPTCHA_ALL = _CAPTCHA_UPPER + _CAPTCHA_LOWER + _CAPTCHA_DIGITS
+_CAPTCHA_LENGTH = 6
 _CAPTCHA_TTL_SECONDS = 300  # 5 minutes
 _MAX_ACTIVE_CAPTCHAS = 2000
 
 _lock = threading.Lock()
-# captcha_id -> (expected_code_upper, expires_at_monotonic)
+# captcha_id -> (expected_code_case_sensitive, expires_at_monotonic)
 _store: Dict[str, Tuple[str, float]] = {}
 
 
@@ -54,7 +57,7 @@ def _prune_expired_locked(now: float) -> None:
 
 
 def _render_captcha_png_base64(code: str) -> str:
-    width, height = 184, 56
+    width, height = 220, 58
     img = Image.new("RGB", (width, height), (244, 242, 236))  # Warm regimental khaki canvas
     draw = ImageDraw.Draw(img)
 
@@ -68,7 +71,7 @@ def _render_captcha_png_base64(code: str) -> str:
         draw.line((x1, y1, x2, y2), fill=rng.choice(line_colors), width=rng.randint(1, 2))
 
     # Light speckle noise
-    for _ in range(90):
+    for _ in range(100):
         px, py = rng.randint(0, width - 1), rng.randint(0, height - 1)
         draw.point((px, py), fill=rng.choice([(168, 165, 152), (186, 182, 168), (145, 152, 134)]))
 
@@ -86,9 +89,9 @@ def _render_captcha_png_base64(code: str) -> str:
         char_layer = Image.new("RGBA", (42, 48), (0, 0, 0, 0))
         cdraw = ImageDraw.Draw(char_layer)
         cdraw.text((8, 6), ch, font=font, fill=rng.choice(ink_palette) + (255,))
-        angle = rng.uniform(-16.0, 16.0)
+        angle = rng.uniform(-14.0, 14.0)
         rotated = char_layer.rotate(angle, resample=Image.BICUBIC, expand=True)
-        paste_x = 8 + idx * slot_w + rng.randint(-2, 3)
+        paste_x = 8 + idx * slot_w + rng.randint(-2, 2)
         paste_y = rng.randint(2, max(3, height - rotated.height - 2))
         img.paste(rotated, (paste_x, paste_y), rotated)
 
@@ -111,9 +114,19 @@ def _render_captcha_png_base64(code: str) -> str:
 
 
 def generate_captcha() -> Dict[str, str]:
-    """Generate a single-use, 5-minute offline visual CAPTCHA challenge."""
+    """Generate a single-use, 5-minute 6-character mixed (upper + lower + digits) CAPTCHA."""
     rng = random.SystemRandom()
-    code = "".join(rng.choice(_CAPTCHA_ALPHABET) for _ in range(_CAPTCHA_LENGTH))
+    # Guarantee at least 1 uppercase, 1 lowercase, and 1 digit in every 6-char challenge
+    chars = [
+        rng.choice(_CAPTCHA_UPPER),
+        rng.choice(_CAPTCHA_LOWER),
+        rng.choice(_CAPTCHA_DIGITS),
+        rng.choice(_CAPTCHA_UPPER),
+        rng.choice(_CAPTCHA_LOWER),
+        rng.choice(_CAPTCHA_ALL),
+    ]
+    rng.shuffle(chars)
+    code = "".join(chars)
     captcha_id = secrets.token_urlsafe(18)
     now = time.monotonic()
 
@@ -162,9 +175,9 @@ def verify_and_consume_captcha(
             detail="Security CAPTCHA has expired. Please refresh and try again.",
         )
 
-    submitted = "".join(captcha_answer.strip().upper().split())
+    submitted = "".join(captcha_answer.strip().split())
     if not secrets.compare_digest(submitted, expected_code):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Incorrect security CAPTCHA code. Please try again.",
+            detail="Incorrect security CAPTCHA code (case-sensitive). Please try again.",
         )

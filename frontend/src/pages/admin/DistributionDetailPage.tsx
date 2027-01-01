@@ -5,6 +5,7 @@ import { apiRequest, ApiError } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { DynamicFormRenderer } from '../../components/forms/DynamicFormRenderer';
 import {
+  ConfirmActionModal,
   KpiCard,
   Modal,
   PageHeader,
@@ -39,6 +40,10 @@ export const DistributionDetailPage: React.FC = () => {
   const [submissionView, setSubmissionView] = useState<any | null>(null);
   const [reviewRemarks, setReviewRemarks] = useState('');
   const [reviewing, setReviewing] = useState(false);
+  const [inlineReviewModal, setInlineReviewModal] = useState<{
+    formId: string;
+    decision: 'APPROVE' | 'REJECT';
+  } | null>(null);
   const [remindOpen, setRemindOpen] = useState(false);
   const [remindMsg, setRemindMsg] = useState('');
   const [reminding, setReminding] = useState(false);
@@ -135,6 +140,31 @@ export const DistributionDetailPage: React.FC = () => {
     setReviewRemarks('');
     const rec = await apiRequest(`/submissions/${formId}`);
     setSubmissionView(rec);
+  };
+
+  const handleInlineReview = (formId: string, decision: 'APPROVE' | 'REJECT') => {
+    setInlineReviewModal({ formId, decision });
+  };
+
+  const confirmInlineReview = async (remarks: string) => {
+    if (!inlineReviewModal) return;
+    setReviewing(true);
+    try {
+      await apiRequest(`/submissions/${inlineReviewModal.formId}/review`, {
+        method: 'POST',
+        body: JSON.stringify({
+          decision: inlineReviewModal.decision,
+          remarks: remarks || null,
+        }),
+      });
+      setInlineReviewModal(null);
+      loadDetail();
+      window.dispatchEvent(new Event('parakh:notifications-updated'));
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Unable to process review decision.');
+    } finally {
+      setReviewing(false);
+    }
   };
 
   const handleReviewSubmission = async (decision: 'APPROVE' | 'REJECT') => {
@@ -447,20 +477,50 @@ export const DistributionDetailPage: React.FC = () => {
                     )}
                   </td>
                   <td className="py-2.5 px-4">
-                    <StatusBadge status={item.form_status} />
+                    <StatusBadge
+                      status={
+                        isSubmitted
+                          ? item.approval_status === 'APPROVED'
+                            ? 'APPROVED'
+                            : 'PENDING_APPROVAL'
+                          : item.form_status
+                      }
+                    />
                   </td>
                   <td className="py-2.5 px-4 text-xs text-muted">
                     {formatDateTime(item.submitted_at)}
                   </td>
                   <td className="py-2.5 px-4 text-right">
                     {isSubmitted ? (
-                      <button
-                        onClick={() => inspectSubmission(item.feedback_form_id)}
-                        className="btn-secondary py-1 px-2.5 text-xs"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        View Feedback
-                      </button>
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        {item.approval_status !== 'APPROVED' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={reviewing}
+                              onClick={() => handleInlineReview(item.feedback_form_id, 'APPROVE')}
+                              className="btn-primary py-1 px-2.5 text-xs"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              disabled={reviewing}
+                              onClick={() => handleInlineReview(item.feedback_form_id, 'REJECT')}
+                              className="btn-danger py-1 px-2.5 text-xs"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        )}
+                        <button
+                          onClick={() => inspectSubmission(item.feedback_form_id)}
+                          className="btn-secondary py-1 px-2.5 text-xs"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          View Feedback
+                        </button>
+                      </div>
                     ) : (
                       <span className="text-xs text-muted">Awaiting User</span>
                     )}
@@ -473,6 +533,38 @@ export const DistributionDetailPage: React.FC = () => {
       </div>
 
       {/* Bulk / Range Assignment Modal */}
+      <ConfirmActionModal
+        open={Boolean(inlineReviewModal)}
+        title={
+          inlineReviewModal?.decision === 'REJECT'
+            ? 'Reject & Return for Revision'
+            : 'Approve Submission'
+        }
+        description={
+          inlineReviewModal?.decision === 'REJECT'
+            ? 'This submission will be returned to the evaluator as an editable draft so they can revise and resubmit.'
+            : 'Approve and permanently lock this submission? The user will no longer be able to pull it back.'
+        }
+        confirmLabel={
+          inlineReviewModal?.decision === 'REJECT' ? 'Reject & Return' : 'Approve Submission'
+        }
+        confirmVariant={inlineReviewModal?.decision === 'REJECT' ? 'danger' : 'primary'}
+        inputLabel={
+          inlineReviewModal?.decision === 'REJECT'
+            ? 'Reason for Revision'
+            : 'Approval Note (Optional)'
+        }
+        inputPlaceholder={
+          inlineReviewModal?.decision === 'REJECT'
+            ? 'Explain what needs to be updated...'
+            : 'Optional note for the evaluator...'
+        }
+        inputRequired={inlineReviewModal?.decision === 'REJECT'}
+        loading={reviewing}
+        onClose={() => setInlineReviewModal(null)}
+        onConfirm={confirmInlineReview}
+      />
+
       <Modal
         open={bulkOpen}
         onClose={() => setBulkOpen(false)}

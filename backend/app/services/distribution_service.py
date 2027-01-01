@@ -455,7 +455,15 @@ def get_distribution_detail(
 
     # Fetch individual items & forms
     items_stmt = (
-        select(EquipmentItem, FeedbackForm, User.full_name, User.username, FeedbackSubmission.id, FeedbackSubmission.submitted_at)
+        select(
+            EquipmentItem,
+            FeedbackForm,
+            User.full_name,
+            User.username,
+            FeedbackSubmission.id,
+            FeedbackSubmission.submitted_at,
+            FeedbackSubmission.approval_status,
+        )
         .join(FeedbackForm, FeedbackForm.equipment_item_id == EquipmentItem.id)
         .outerjoin(User, EquipmentItem.assigned_user_id == User.id)
         .outerjoin(FeedbackSubmission, FeedbackSubmission.feedback_form_id == FeedbackForm.id)
@@ -483,7 +491,7 @@ def get_distribution_detail(
     items_out = []
     user_breakdown: dict[str, dict[str, Any]] = {}
 
-    for eq_item, fb_form, user_fullname, username, sub_id, sub_at in rows:
+    for eq_item, fb_form, user_fullname, username, sub_id, sub_at, approval_status in rows:
         uid_key = eq_item.assigned_user_id or "UNASSIGNED"
         if uid_key not in user_breakdown:
             user_breakdown[uid_key] = {
@@ -515,6 +523,7 @@ def get_distribution_detail(
                 "assigned_username": username,
                 "submission_id": sub_id,
                 "submitted_at": sub_at,
+                "approval_status": approval_status,
             }
         )
 
@@ -764,11 +773,15 @@ def list_equipment_inventory(
             EquipmentCategory.name,
             User.full_name,
             User.username,
+            User.parent_user_id,
+            FeedbackSubmission.approval_status,
+            FeedbackSubmission.submitted_at,
         )
         .join(FeedbackForm, FeedbackForm.equipment_item_id == EquipmentItem.id)
         .join(Distribution, EquipmentItem.distribution_id == Distribution.id)
         .join(EquipmentCategory, Distribution.equipment_category_id == EquipmentCategory.id)
         .outerjoin(User, EquipmentItem.assigned_user_id == User.id)
+        .outerjoin(FeedbackSubmission, FeedbackSubmission.feedback_form_id == FeedbackForm.id)
         .order_by(Distribution.created_at.desc(), EquipmentItem.item_sequence.asc())
     )
 
@@ -797,7 +810,7 @@ def list_equipment_inventory(
 
     rows = db.execute(stmt.offset(offset).limit(min(limit, 500))).all()
     items = []
-    for eq, form, dist_ref, eq_name, cat_name, u_name, u_username in rows:
+    for eq, form, dist_ref, eq_name, cat_name, u_name, u_username, u_parent_id, approval_status, sub_at in rows:
         items.append(
             {
                 "equipment_item_id": eq.id,
@@ -811,9 +824,12 @@ def list_equipment_inventory(
                 "feedback_form_id": form.id,
                 "form_reference": form.form_reference,
                 "form_status": form.status,
+                "approval_status": approval_status,
+                "submitted_at": sub_at,
                 "assigned_user_id": eq.assigned_user_id,
                 "assigned_user_name": u_name,
                 "assigned_username": u_username,
+                "assigned_user_parent_id": u_parent_id,
                 "admin_id": eq.admin_id,
             }
         )

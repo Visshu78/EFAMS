@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.deps import PrincipalContext
-from app.core.security import hash_password, push_password_history, validate_password_complexity
+from app.core.security import hash_password, push_password_history
 from app.models.entities import (
     Distribution,
     EquipmentCategory,
@@ -98,7 +98,6 @@ def list_admins_with_stats(db: Session, search: Optional[str] = None) -> list[di
 
 def create_admin_account(db: Session, principal: PrincipalContext, payload: CreateAccountRequest) -> User:
     _ensure_unique_username_email(db, payload.username, payload.email)
-    validate_password_complexity(payload.password)
     admin_user = User(
         username=payload.username.strip(),
         full_name=payload.full_name.strip(),
@@ -111,6 +110,7 @@ def create_admin_account(db: Session, principal: PrincipalContext, payload: Crea
         role=UserRole.ADMIN.value,
         created_by_admin_id=None,
         is_active=payload.is_active,
+        must_change_password=True,
     )
     db.add(admin_user)
     db.flush()
@@ -171,7 +171,6 @@ def reset_admin_password(db: Session, principal: PrincipalContext, admin_id: str
     if not admin_user or admin_user.role != UserRole.ADMIN.value:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Admin account not found.")
 
-    validate_password_complexity(new_password)
     admin_user.password_history_json = push_password_history(admin_user.password_history_json, admin_user.password_hash)
     admin_user.password_hash = hash_password(new_password)
     admin_user.password_changed_at = datetime.now(timezone.utc)
@@ -313,7 +312,6 @@ def create_user_account(db: Session, principal: PrincipalContext, payload: Creat
     elif not principal.is_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only Admin or Super Admin can create operational Users.")
     _ensure_unique_username_email(db, payload.username, payload.email)
-    validate_password_complexity(payload.password)
     new_user = User(
         username=payload.username.strip(),
         full_name=payload.full_name.strip(),
@@ -327,6 +325,7 @@ def create_user_account(db: Session, principal: PrincipalContext, payload: Creat
         created_by_admin_id=owner_admin_id,
         parent_user_id=parent_user_id,
         is_active=payload.is_active,
+        must_change_password=True,
     )
     db.add(new_user)
     db.flush()
@@ -381,7 +380,6 @@ def update_user_account(
 
 def reset_user_password(db: Session, principal: PrincipalContext, user_id: str, new_password: str) -> None:
     target = _get_scoped_user_or_404(db, principal, user_id)
-    validate_password_complexity(new_password)
     target.password_history_json = push_password_history(target.password_history_json, target.password_hash)
     target.password_hash = hash_password(new_password)
     target.password_changed_at = datetime.now(timezone.utc)

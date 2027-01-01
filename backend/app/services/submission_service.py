@@ -564,11 +564,11 @@ def submit_final_feedback(
         notify_users(
             db,
             [form.admin_id],
-            title=f"Feedback Submitted: {dist.equipment_name}",
-            message=f"{principal.full_name} submitted locked feedback for {item.equipment_identifier if item else dist.equipment_name} ({sub_ref}).",
+            title=f"Approval Pending: {dist.equipment_name}",
+            message=f"{principal.full_name} submitted feedback for {item.equipment_identifier if item else dist.equipment_name} ({sub_ref}). Pending your approval.",
             category="SUBMISSION",
             sender_user_id=principal.user_id,
-            link_path=f"/admin/distributions/{dist.id}",
+            link_path="/admin/approvals",
             commit=False,
         )
 

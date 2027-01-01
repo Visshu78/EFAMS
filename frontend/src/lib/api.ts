@@ -141,3 +141,18 @@ export async function downloadAuthenticatedReport(path: string, fallbackFilename
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+export async function openAuthenticatedPdf(path: string): Promise<void> {
+  const token = getStoredAccessToken();
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) {
+    throw new ApiError(`Unable to open PDF (${res.status})`, res.status);
+  }
+  const blob = await res.blob();
+  const pdfBlob = new Blob([blob], { type: 'application/pdf' });
+  const url = URL.createObjectURL(pdfBlob);
+  window.open(url, '_blank', 'noopener,noreferrer');
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}

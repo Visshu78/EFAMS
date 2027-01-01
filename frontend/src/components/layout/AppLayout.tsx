@@ -4,6 +4,7 @@ import {
   Activity,
   BarChart3,
   Boxes,
+  ClipboardCheck,
   ClipboardList,
   Clock,
   Database,
@@ -45,7 +46,6 @@ const GROUPED_NAV: Record<UserRole, NavGroup[]> = {
         { label: 'Forms', to: '/super-admin/templates', icon: <FileSpreadsheet className="w-4 h-4" /> },
         { label: 'Distributions', to: '/super-admin/distributions', icon: <FolderKanban className="w-4 h-4" /> },
         { label: 'Equipment', to: '/super-admin/equipment', icon: <Boxes className="w-4 h-4" /> },
-        { label: 'Submissions', to: '/super-admin/submissions', icon: <ClipboardList className="w-4 h-4" /> },
       ],
     },
     {
@@ -72,8 +72,8 @@ const GROUPED_NAV: Record<UserRole, NavGroup[]> = {
         { label: 'Forms', to: '/admin/templates', icon: <FileSpreadsheet className="w-4 h-4" /> },
         { label: 'My Forms', to: '/admin/my-forms', icon: <Clock className="w-4 h-4" /> },
         { label: 'Distributions', to: '/admin/distributions', icon: <FolderKanban className="w-4 h-4" /> },
-        { label: 'Submissions', to: '/admin/submissions', icon: <ClipboardList className="w-4 h-4" /> },
-        { label: 'Equipment Units', to: '/admin/equipment', icon: <Boxes className="w-4 h-4" /> },
+        { label: 'Approvals', to: '/admin/approvals', icon: <ClipboardCheck className="w-4 h-4" /> },
+        { label: 'Equipment', to: '/admin/equipment', icon: <Boxes className="w-4 h-4" /> },
         { label: 'Class', to: '/admin/classifications', icon: <Layers className="w-4 h-4" /> },
       ],
     },
@@ -124,6 +124,31 @@ export const AppLayout: React.FC = () => {
   const WARN_BEFORE_MS = 60 * 1000;
   const lastActivityRef = useRef<number>(Date.now());
   const [idleSecondsLeft, setIdleSecondsLeft] = useState<number | null>(null);
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(0);
+
+  useEffect(() => {
+    if (!user || user.role !== 'ADMIN') {
+      setPendingApprovalsCount(0);
+      return;
+    }
+    const fetchPendingCount = () => {
+      apiRequest<{ items: any[] }>('/submissions?status=SUBMITTED')
+        .then((res) => {
+          const cnt = (res.items || []).filter((r) => r.approval_status !== 'APPROVED').length;
+          setPendingApprovalsCount(cnt);
+        })
+        .catch(() => null);
+    };
+    fetchPendingCount();
+    const interval = window.setInterval(fetchPendingCount, 10000);
+    window.addEventListener('parakh:approvals-updated', fetchPendingCount);
+    window.addEventListener('parakh:notifications-updated', fetchPendingCount);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('parakh:approvals-updated', fetchPendingCount);
+      window.removeEventListener('parakh:notifications-updated', fetchPendingCount);
+    };
+  }, [user]);
 
   useEffect(() => {
     if (!user) return;
@@ -288,8 +313,8 @@ export const AppLayout: React.FC = () => {
 
   const renderSidebarContent = () => (
     <div className="flex flex-col h-full bg-[#242C1F] text-[#F4F2EC] border-r border-[#333D2C] shadow-lg">
-      <div className="px-4 py-4 border-b border-white/10 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-lg bg-white/10 border border-white/15 p-1 flex items-center justify-center shrink-0">
+      <div className="h-[72px] px-4 border-b border-white/10 flex items-center gap-3 shrink-0">
+        <div className="w-11 h-11 rounded-lg bg-white/10 border border-white/15 p-1 flex items-center justify-center shrink-0">
           <img
             src="/assets/central-command-logo.webp"
             alt="Central Command Emblem"
@@ -297,8 +322,8 @@ export const AppLayout: React.FC = () => {
           />
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-extrabold text-white tracking-[0.14em] truncate">PARAKH</p>
-          <p className="text-[11px] text-[#C8C3B3] truncate">HQ Central Command</p>
+          <p className="text-base font-extrabold text-white tracking-[0.14em] truncate">PARAKH</p>
+          <p className="text-xs text-[#C8C3B3] truncate">HQ Central Command</p>
         </div>
       </div>
 
@@ -360,7 +385,7 @@ export const AppLayout: React.FC = () => {
         )}
 
         <div className="flex-1 flex flex-col min-w-0">
-          <header className="bg-surface/90 backdrop-blur-md border-b border-khakiborder/90 px-4 sm:px-6 py-3 sticky top-[3px] z-30 flex items-center justify-between gap-4 shadow-[0_1px_2px_rgba(27,33,24,0.03)]">
+          <header className="h-[72px] bg-surface/90 backdrop-blur-md border-b border-khakiborder/90 px-4 sm:px-6 sticky top-[3px] z-30 flex items-center justify-between gap-4 shadow-[0_1px_2px_rgba(27,33,24,0.03)] shrink-0">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 onClick={() => setMobileOpen(!mobileOpen)}
@@ -372,35 +397,51 @@ export const AppLayout: React.FC = () => {
               <img
                 src="/assets/central-command-logo.webp"
                 alt="Central Command Crest"
-                className="w-8 h-8 object-contain lg:hidden shrink-0"
+                className="w-9 h-9 object-contain lg:hidden shrink-0"
               />
               <div className="min-w-0">
-                <h2 className="text-sm sm:text-base font-extrabold text-ink tracking-wide truncate">
-                  PARAKH
-                  <span className="hidden sm:inline font-medium text-xs text-muted tracking-normal ml-2">
-                    — Portal for Assessment, Review & Analysis of Key Hardware
+                <h2 className="text-sm sm:text-base font-semibold text-ink tracking-tight truncate">
+                  <span className="lg:hidden font-extrabold tracking-wide mr-2">PARAKH</span>
+                  <span className="hidden sm:inline text-ink/85">
+                    Portal for Assessment, Review & Analysis of Key Hardware
                   </span>
                 </h2>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-3.5 shrink-0">
+              {user.role === 'ADMIN' && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/admin/approvals')}
+                  title="Pending Approvals"
+                  aria-label="Pending Approvals"
+                  className="relative w-10 h-10 rounded-xl border border-khakiborder bg-surface text-ink hover:bg-subtle transition-colors flex items-center justify-center"
+                >
+                  <ClipboardCheck className="w-5 h-5" />
+                  {pendingApprovalsCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-crimson text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
+                      {pendingApprovalsCount > 9 ? '9+' : pendingApprovalsCount}
+                    </span>
+                  )}
+                </button>
+              )}
               <NotificationBell />
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sage-bg text-sage-text border border-olive/25">
+              <span className="inline-flex items-center px-3.5 py-1.5 rounded-full text-sm font-semibold bg-sage-bg text-sage-text border border-olive/25">
                 {user.role === 'USER' && user.parent_user_id ? 'Sub-User' : ROLE_LABELS[user.role]}
               </span>
-              <div className="hidden md:flex items-center gap-2 pl-2 border-l border-khakiborder">
-                <span className="w-7 h-7 rounded-full bg-olive text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+              <div className="hidden md:flex items-center gap-3 pl-3.5 border-l border-khakiborder">
+                <span className="w-10 h-10 rounded-full bg-olive text-white text-sm font-bold flex items-center justify-center shrink-0">
                   {userInitials}
                 </span>
-                <span className="text-xs font-semibold text-ink">
+                <span className="text-[15px] font-semibold text-ink">
                   {user.full_name}
                 </span>
               </div>
             </div>
           </header>
 
-          <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+          <main className="flex-1 p-4 sm:p-6 lg:px-8 lg:py-6 w-full">
             {idleSecondsLeft !== null && (
               <div className="mb-4 p-3.5 rounded-xl bg-crimson/10 border border-crimson/35 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <span className="font-semibold text-crimson">

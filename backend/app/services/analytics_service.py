@@ -30,17 +30,78 @@ from app.services.submission_service import list_feedback_records
 # SUPER ADMIN DASHBOARD & ANALYTICS (PRD §4.1 & §11.1)
 # =========================================================
 
+def resolve_user_group_ids(db: Session, user_id: Optional[str]) -> Optional[list[str]]:
+    """Returns [user_id] plus all Sub-Users whose parent_user_id == user_id (hierarchical roll-up)."""
+    if not user_id:
+        return None
+    sub_ids = list(
+        db.scalars(select(User.id).where(User.parent_user_id == user_id)).all()
+    )
+    return [user_id, *sub_ids]
+
+
+def _build_formation_user_groups(
+    db: Session,
+    admin_id: Optional[str] = None,
+) -> list[dict[str, Any]]:
+    """
+    Returns top-level Formation Users (parent_user_id IS NULL) with rolled-up counts
+    covering each Formation User + all of their Sub-Users.
+    """
+    u_stmt = select(User).where(
+        User.role == UserRole.USER.value,
+        User.parent_user_id.is_(None),
+        User.is_active.is_(True),
+    )
+    if admin_id:
+        u_stmt = u_stmt.where(
+            (User.created_by_admin_id == admin_id) | (User.created_by_admin_id.is_(None))
+        )
+    parents = db.scalars(u_stmt.order_by(User.full_name.asc())).all()
+    groups: list[dict[str, Any]] = []
+    for p in parents:
+        sub_ids = list(db.scalars(select(User.id).where(User.parent_user_id == p.id)).all())
+        group_ids = [p.id, *sub_ids]
+        tot_stmt = select(func.count(FeedbackForm.id)).where(FeedbackForm.assigned_user_id.in_(group_ids))
+        sub_stmt = select(func.count(FeedbackForm.id)).where(
+            FeedbackForm.assigned_user_id.in_(group_ids),
+            FeedbackForm.status == FeedbackFormStatus.SUBMITTED.value,
+        )
+        if admin_id:
+            tot_stmt = tot_stmt.where(FeedbackForm.admin_id == admin_id)
+            sub_stmt = sub_stmt.where(FeedbackForm.admin_id == admin_id)
+        tot = int(db.scalar(tot_stmt) or 0)
+        sub_cnt = int(db.scalar(sub_stmt) or 0)
+        groups.append(
+            {
+                "user_id": p.id,
+                "full_name": p.full_name,
+                "username": p.username,
+                "unit_designation": p.unit_designation or "",
+                "sub_users_count": len(sub_ids),
+                "assigned_count": tot,
+                "submitted_count": sub_cnt,
+                "pending_count": max(0, tot - sub_cnt),
+                "completion_percentage": round((sub_cnt / tot) * 100, 1) if tot > 0 else 0.0,
+            }
+        )
+    return groups
+
+
 def _compute_rating_and_equipment_charts(
     db: Session,
     admin_id: Optional[str] = None,
+    user_group_ids: Optional[list[str]] = None,
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]], list[dict[str, Any]]]:
-    """Computes equipment-wise average CO/CSO 1-5 rating profiles and submitted vs pending stats."""
+    """Computes equipment-wise average 1-5 rating profiles and submitted vs pending stats."""
     sub_stmt = (
         select(FeedbackSubmission.response_json, Distribution.equipment_name)
         .join(Distribution, FeedbackSubmission.distribution_id == Distribution.id)
     )
     if admin_id:
         sub_stmt = sub_stmt.where(FeedbackSubmission.admin_id == admin_id)
+    if user_group_ids:
+        sub_stmt = sub_stmt.where(FeedbackSubmission.submitted_by.in_(user_group_ids))
     rating_totals: dict[str, list[float]] = {}
     eq_rating_totals: dict[str, dict[str, list[float]]] = {}
     eq_sub_counts: dict[str, int] = {}
@@ -89,17 +150,41 @@ def _compute_rating_and_equipment_charts(
         dist_stmt = dist_stmt.where(Distribution.admin_id == admin_id)
     eq_map: dict[str, dict[str, int]] = {}
     for dist in db.scalars(dist_stmt).all():
-        d_sub = (
-            db.scalar(
-                select(func.count(FeedbackForm.id)).where(
-                    FeedbackForm.distribution_id == dist.id,
-                    FeedbackForm.status == FeedbackFormStatus.SUBMITTED.value,
+        if user_group_ids:
+            d_total = (
+                db.scalar(
+                    select(func.count(FeedbackForm.id)).where(
+                        FeedbackForm.distribution_id == dist.id,
+                        FeedbackForm.assigned_user_id.in_(user_group_ids),
+                    )
                 )
+                or 0
             )
-            or 0
-        )
+            if d_total == 0:
+                continue
+            d_sub = (
+                db.scalar(
+                    select(func.count(FeedbackForm.id)).where(
+                        FeedbackForm.distribution_id == dist.id,
+                        FeedbackForm.assigned_user_id.in_(user_group_ids),
+                        FeedbackForm.status == FeedbackFormStatus.SUBMITTED.value,
+                    )
+                )
+                or 0
+            )
+        else:
+            d_total = int(dist.total_quantity or 0)
+            d_sub = (
+                db.scalar(
+                    select(func.count(FeedbackForm.id)).where(
+                        FeedbackForm.distribution_id == dist.id,
+                        FeedbackForm.status == FeedbackFormStatus.SUBMITTED.value,
+                    )
+                )
+                or 0
+            )
         entry = eq_map.setdefault(dist.equipment_name, {"total": 0, "submitted": 0})
-        entry["total"] += int(dist.total_quantity or 0)
+        entry["total"] += int(d_total)
         entry["submitted"] += int(d_sub)
 
     equipment_stats = [
@@ -117,7 +202,7 @@ def _compute_rating_and_equipment_charts(
     return rating_profile, rating_profile_by_equipment, equipment_stats
 
 
-def get_super_admin_dashboard(db: Session) -> dict[str, Any]:
+def get_super_admin_dashboard(db: Session, user_id: Optional[str] = None) -> dict[str, Any]:
     total_admins = db.scalar(select(func.count(User.id)).where(User.role == UserRole.ADMIN.value)) or 0
     total_users = db.scalar(select(func.count(User.id)).where(User.role == UserRole.USER.value)) or 0
     total_templates = db.scalar(select(func.count(FormTemplate.id))) or 0
@@ -186,6 +271,31 @@ def get_super_admin_dashboard(db: Session) -> dict[str, Any]:
             db.scalar(select(func.count(User.id)).where(User.created_by_admin_id == adm.id)) or 0
         )
         a_pct = round((a_subs / a_eqpt) * 100, 1) if a_eqpt > 0 else 0.0
+        a_pend_rows = db.execute(
+            select(
+                User.full_name,
+                Distribution.equipment_name,
+                func.count(FeedbackForm.id),
+            )
+            .select_from(FeedbackForm)
+            .join(Distribution, FeedbackForm.distribution_id == Distribution.id)
+            .outerjoin(User, FeedbackForm.assigned_user_id == User.id)
+            .where(
+                FeedbackForm.admin_id == adm.id,
+                FeedbackForm.status != FeedbackFormStatus.SUBMITTED.value,
+            )
+            .group_by(User.full_name, Distribution.equipment_name)
+            .order_by(func.count(FeedbackForm.id).desc())
+        ).all()
+        a_pending_list = [
+            {
+                "full_name": u_name or "Unassigned",
+                "equipment_name": eq_name or "",
+                "pending_count": int(cnt or 0),
+            }
+            for u_name, eq_name, cnt in a_pend_rows
+            if int(cnt or 0) > 0
+        ]
         admin_performance.append(
             {
                 "admin_id": adm.id,
@@ -196,6 +306,7 @@ def get_super_admin_dashboard(db: Session) -> dict[str, Any]:
                 "equipment_quantity": a_eqpt,
                 "submitted_count": a_subs,
                 "pending_count": max(0, a_eqpt - a_subs),
+                "pending_list": a_pending_list,
                 "completion_percentage": a_pct,
             }
         )
@@ -256,6 +367,31 @@ def get_super_admin_dashboard(db: Session) -> dict[str, Any]:
             )
             or 0
         )
+        d_pend = max(0, dist.total_quantity - d_sub)
+        pend_rows = db.execute(
+            select(
+                User.full_name,
+                User.unit_designation,
+                func.count(FeedbackForm.id),
+            )
+            .select_from(FeedbackForm)
+            .outerjoin(User, FeedbackForm.assigned_user_id == User.id)
+            .where(
+                FeedbackForm.distribution_id == dist.id,
+                FeedbackForm.status != FeedbackFormStatus.SUBMITTED.value,
+            )
+            .group_by(User.full_name, User.unit_designation)
+            .order_by(func.count(FeedbackForm.id).desc())
+        ).all()
+        pending_users = [
+            {
+                "full_name": fname or "Unassigned",
+                "unit_designation": udesig or "",
+                "pending_count": int(pcnt or 0),
+            }
+            for fname, udesig, pcnt in pend_rows
+            if int(pcnt or 0) > 0
+        ]
         recent_distributions.append(
             {
                 "id": dist.id,
@@ -266,7 +402,8 @@ def get_super_admin_dashboard(db: Session) -> dict[str, Any]:
                 "classification": cat_name,
                 "total_quantity": dist.total_quantity,
                 "submitted": d_sub,
-                "pending": max(0, dist.total_quantity - d_sub),
+                "pending": d_pend,
+                "pending_users": pending_users,
                 "created_at": dist.created_at,
                 "status": dist.status,
             }
@@ -305,9 +442,11 @@ def get_super_admin_dashboard(db: Session) -> dict[str, Any]:
         for sub, eq_name, eq_ident, adm_name, usr_name in recent_sub_rows
     ]
 
+    user_group_ids = resolve_user_group_ids(db, user_id)
     rating_profile, rating_profile_by_equipment, equipment_stats = _compute_rating_and_equipment_charts(
-        db, admin_id=None
+        db, admin_id=None, user_group_ids=user_group_ids
     )
+    formation_user_groups = _build_formation_user_groups(db, admin_id=None)
 
     return {
         "kpis": {
@@ -332,6 +471,7 @@ def get_super_admin_dashboard(db: Session) -> dict[str, Any]:
         "rating_profile": rating_profile,
         "rating_profile_by_equipment": rating_profile_by_equipment,
         "equipment_stats": equipment_stats,
+        "formation_user_groups": formation_user_groups,
         "admin_performance": admin_performance,
         "recent_distributions": recent_distributions,
         "recent_submissions": recent_submissions,
@@ -342,8 +482,13 @@ def get_super_admin_dashboard(db: Session) -> dict[str, Any]:
 # ADMIN DASHBOARD & ANALYTICS (PRD §4.2 & §11.2)
 # =========================================================
 
-def get_admin_dashboard(db: Session, principal: PrincipalContext) -> dict[str, Any]:
+def get_admin_dashboard(
+    db: Session,
+    principal: PrincipalContext,
+    user_id: Optional[str] = None,
+) -> dict[str, Any]:
     admin_id = principal.user_id
+    user_group_ids = resolve_user_group_ids(db, user_id)
 
     total_distributions = db.scalar(select(func.count(Distribution.id)).where(Distribution.admin_id == admin_id)) or 0
     total_equipment = db.scalar(select(func.count(EquipmentItem.id)).where(EquipmentItem.admin_id == admin_id)) or 0
@@ -386,16 +531,86 @@ def get_admin_dashboard(db: Session, principal: PrincipalContext) -> dict[str, A
 
     distribution_progress = []
     for dist, cat_name in dist_rows:
-        d_sub = (
-            db.scalar(
-                select(func.count(FeedbackForm.id)).where(
-                    FeedbackForm.distribution_id == dist.id,
-                    FeedbackForm.status == FeedbackFormStatus.SUBMITTED.value,
+        if user_group_ids:
+            d_total = int(
+                db.scalar(
+                    select(func.count(FeedbackForm.id)).where(
+                        FeedbackForm.distribution_id == dist.id,
+                        FeedbackForm.assigned_user_id.in_(user_group_ids),
+                    )
                 )
+                or 0
             )
-            or 0
-        )
-        d_pend = max(0, dist.total_quantity - d_sub)
+            if d_total == 0:
+                continue
+            d_sub = int(
+                db.scalar(
+                    select(func.count(FeedbackForm.id)).where(
+                        FeedbackForm.distribution_id == dist.id,
+                        FeedbackForm.assigned_user_id.in_(user_group_ids),
+                        FeedbackForm.status == FeedbackFormStatus.SUBMITTED.value,
+                    )
+                )
+                or 0
+            )
+        else:
+            d_total = int(dist.total_quantity or 0)
+            d_sub = int(
+                db.scalar(
+                    select(func.count(FeedbackForm.id)).where(
+                        FeedbackForm.distribution_id == dist.id,
+                        FeedbackForm.status == FeedbackFormStatus.SUBMITTED.value,
+                    )
+                )
+                or 0
+            )
+        d_pend = max(0, d_total - d_sub)
+
+        # Group pending forms by assigned user so Admin can inspect pending evaluators on hover
+        pend_rows = db.execute(
+            select(
+                User.id,
+                User.full_name,
+                User.username,
+                User.unit_designation,
+                func.count(FeedbackForm.id),
+            )
+            .select_from(FeedbackForm)
+            .outerjoin(User, FeedbackForm.assigned_user_id == User.id)
+            .where(
+                FeedbackForm.distribution_id == dist.id,
+                FeedbackForm.status != FeedbackFormStatus.SUBMITTED.value,
+            )
+            .group_by(User.id, User.full_name, User.username, User.unit_designation)
+            .order_by(func.count(FeedbackForm.id).desc())
+        ).all()
+        pending_users = []
+        assigned_pending_total = 0
+        for uid, fname, uname, udesig, pcnt in pend_rows:
+            cnt = int(pcnt or 0)
+            if cnt <= 0:
+                continue
+            assigned_pending_total += cnt
+            pending_users.append(
+                {
+                    "user_id": uid,
+                    "full_name": fname or "Unassigned",
+                    "username": uname or "",
+                    "unit_designation": udesig or "",
+                    "pending_count": cnt,
+                }
+            )
+        if d_pend > assigned_pending_total:
+            pending_users.append(
+                {
+                    "user_id": None,
+                    "full_name": "Unassigned Units",
+                    "username": "",
+                    "unit_designation": "",
+                    "pending_count": d_pend - assigned_pending_total,
+                }
+            )
+
         distribution_progress.append(
             {
                 "id": dist.id,
@@ -403,11 +618,12 @@ def get_admin_dashboard(db: Session, principal: PrincipalContext) -> dict[str, A
                 "distribution_name": dist.distribution_name,
                 "equipment_name": dist.equipment_name,
                 "classification": cat_name,
-                "total_quantity": dist.total_quantity,
+                "total_quantity": d_total,
                 "submitted": d_sub,
                 "pending": d_pend,
-                "completion_percentage": round((d_sub / dist.total_quantity) * 100, 1)
-                if dist.total_quantity > 0
+                "pending_users": pending_users,
+                "completion_percentage": round((d_sub / d_total) * 100, 1)
+                if d_total > 0
                 else 0.0,
                 "distribution_date": dist.distribution_date,
                 "status": dist.status,
@@ -510,8 +726,9 @@ def get_admin_dashboard(db: Session, principal: PrincipalContext) -> dict[str, A
     ]
 
     rating_profile, rating_profile_by_equipment, equipment_stats = _compute_rating_and_equipment_charts(
-        db, admin_id=admin_id
+        db, admin_id=admin_id, user_group_ids=user_group_ids
     )
+    formation_user_groups = _build_formation_user_groups(db, admin_id=admin_id)
 
     return {
         "kpis": {
@@ -534,6 +751,7 @@ def get_admin_dashboard(db: Session, principal: PrincipalContext) -> dict[str, A
         "rating_profile": rating_profile,
         "rating_profile_by_equipment": rating_profile_by_equipment,
         "equipment_stats": equipment_stats,
+        "formation_user_groups": formation_user_groups,
         "recent_distributions": distribution_progress[:8],
         "recent_submissions": recent_submissions,
     }

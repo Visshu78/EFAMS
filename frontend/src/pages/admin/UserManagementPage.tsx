@@ -513,15 +513,19 @@ export const UserManagementPage: React.FC = () => {
               />
             </div>
             <div>
-              <label className="label-text">Initial Credential (min 8 chars) *</label>
+              <label className="label-text">Initial Password (min 4 chars) *</label>
               <input
                 type="password"
                 required
-                minLength={8}
+                minLength={4}
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder="Simple temporary password"
                 className="input-field"
               />
+              <p className="text-[11px] text-muted mt-1">
+                Simple password allowed — they will be required to set a strong password on first sign-in.
+              </p>
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -605,15 +609,19 @@ export const UserManagementPage: React.FC = () => {
       >
         <form onSubmit={handleReset} className="space-y-4">
           <div>
-            <label className="label-text">New Password (min 8 chars) *</label>
+            <label className="label-text">Temporary Password (min 4 chars) *</label>
             <input
               type="password"
               required
-              minLength={8}
+              minLength={4}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Simple temporary password"
               className="input-field"
             />
+            <p className="text-[11px] text-muted mt-1">
+              They will be prompted to set a strong private password on next sign-in.
+            </p>
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setResetUser(null)} className="btn-secondary">

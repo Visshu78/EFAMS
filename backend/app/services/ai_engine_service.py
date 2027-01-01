@@ -10,17 +10,25 @@ Features:
    - Auto-unloads weights & calls torch.cuda.empty_cache() after idle timeout.
 """
 
+import atexit
 import base64
 import gc
 import io
 import json
+import logging
 import os
 import re
+import secrets
+import socket
+import subprocess
 import threading
 import time
 import urllib.request
 from datetime import date, datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
 
 # Enforce strict 100% air-gapped offline mode once model is cached locally:
 # Prevents transformers 5.x / kernels from making background HTTP calls to huggingface.co
@@ -166,10 +174,102 @@ class LocalGemma3Runtime:
         self._last_used = 0.0
         self._device = "cpu"
         self._warming = False
+        self._server_proc: Optional[subprocess.Popen] = None
+        self._internal_endpoint_url: Optional[str] = None
+        self._internal_api_key: Optional[str] = None
+
+    @staticmethod
+    def _pick_free_loopback_port() -> int:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            return int(s.getsockname()[1])
+
+    def start_private_engine(self) -> None:
+        """
+        Launches the bundled local AI engine as a hidden, loopback-only child process
+        with WebUI disabled (--no-webui) and a random per-boot 256-bit API key kept only in RAM.
+        Outer users and local browsers cannot access or enumerate the model directly.
+        """
+        if "PYTEST_CURRENT_TEST" in os.environ:
+            return
+        if self._server_proc is not None and self._server_proc.poll() is None:
+            return
+
+        backend_root = Path(__file__).resolve().parents[2]
+        llama_exe = backend_root / "llama_bin" / "llama-server.exe"
+        gguf_model = backend_root / "models_gguf" / "gemma-3-4b-it-Q4_K_M.gguf"
+        mmproj = backend_root / "models_gguf" / "mmproj-F16.gguf"
+
+        if not (llama_exe.is_file() and gguf_model.is_file() and mmproj.is_file()):
+            return
+
+        port = self._pick_free_loopback_port()
+        api_key = secrets.token_urlsafe(32)
+        cmd = [
+            str(llama_exe),
+            "-m",
+            str(gguf_model),
+            "--mmproj",
+            str(mmproj),
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--no-ui",
+            "--api-key",
+            api_key,
+            "-ngl",
+            "99",
+            "-c",
+            "4096",
+            "--flash-attn",
+            "on",
+        ]
+        popen_kwargs: Dict[str, Any] = {
+            "cwd": str(backend_root),
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+        }
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+
+        try:
+            self._server_proc = subprocess.Popen(cmd, **popen_kwargs)
+            self._internal_endpoint_url = f"http://127.0.0.1:{port}"
+            self._internal_api_key = api_key
+            atexit.register(self.stop_private_engine)
+        except Exception:
+            logger.exception("Failed to start private embedded AI engine.")
+            self._server_proc = None
+            self._internal_endpoint_url = None
+            self._internal_api_key = None
+
+    def stop_private_engine(self) -> None:
+        proc = self._server_proc
+        self._server_proc = None
+        self._internal_endpoint_url = None
+        self._internal_api_key = None
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=5)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+
+    def _active_http_endpoint(self) -> Tuple[Optional[str], Optional[str]]:
+        if self._internal_endpoint_url and self._server_proc is not None and self._server_proc.poll() is None:
+            return self._internal_endpoint_url, self._internal_api_key
+        if settings.LLM_ENDPOINT_URL:
+            return settings.LLM_ENDPOINT_URL, settings.LLM_API_KEY or None
+        return None, None
 
     def warmup_async(self) -> None:
-        """Pre-loads Gemma 3 into GPU VRAM in a background thread at server startup so uploads start instantly."""
-        if settings.LLM_ENDPOINT_URL or self._model is not None or self._warming:
+        """Pre-loads local AI engine in background at startup so uploads start instantly."""
+        endpoint, _ = self._active_http_endpoint()
+        if endpoint or self._model is not None or self._warming:
             return
 
         def _bg_load() -> None:
@@ -199,10 +299,7 @@ class LocalGemma3Runtime:
         except ImportError as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail=(
-                    "Offline AI OCR & Executive Summary require a GPU server with PyTorch/Gemma 3 "
-                    "(available on local RTX 4050 demo tunnel or HQ GPU server)."
-                ),
+                detail="Offline AI engine is not configured on this server.",
             ) from exc
 
         has_cuda = torch.cuda.is_available()
@@ -296,8 +393,14 @@ class LocalGemma3Runtime:
                 "response_format": {"type": "json_object"},
             }
         ).encode("utf-8")
-        url = settings.LLM_ENDPOINT_URL.rstrip("/") + "/v1/chat/completions"
-        req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+        endpoint, api_key = self._active_http_endpoint()
+        if not endpoint:
+            raise RuntimeError("No internal AI endpoint active.")
+        url = endpoint.rstrip("/") + "/v1/chat/completions"
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
         with urllib.request.urlopen(req, timeout=180) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
         text = payload["choices"][0]["message"]["content"].strip()
@@ -311,7 +414,8 @@ class LocalGemma3Runtime:
         system_prompt: Optional[str] = None,
     ) -> Tuple[str, float]:
         effective_sys = system_prompt or (_SYSTEM_GUARD_OCR if image is not None else _SYSTEM_GUARD_SUMMARY)
-        if settings.LLM_ENDPOINT_URL:
+        endpoint, _ = self._active_http_endpoint()
+        if endpoint:
             return self._generate_via_http(
                 prompt=prompt,
                 image=image,
@@ -955,7 +1059,6 @@ def extract_handwritten_scan_to_sections(
         "alignment_mode": "FIDUCIAL_ZONE_CROPPING_AND_OMR" if any_fiducials else "FULL_PAGE_HEADING_FILTER",
         "elapsed_seconds": total_sec,
         "sections": extracted_sections,
-        "gpu_status": gemma_runtime.status(),
     }
 
 
@@ -999,8 +1102,6 @@ def _serialize_summary_record(
         "elapsed_seconds": rec.elapsed_seconds or 0,
         "summary": rec.summary_json,
     }
-    if include_gpu_status:
-        out["gpu_status"] = gemma_runtime.status()
     return out
 
 
@@ -1068,14 +1169,18 @@ def generate_ai_feedback_summary(
     *,
     distribution_id: Optional[str] = None,
     category_id: Optional[str] = None,
+    equipment_name: Optional[str] = None,
+    user_id: Optional[str] = None,
     date_from: Optional[date] = None,
     date_to: Optional[date] = None,
 ) -> Dict[str, Any]:
     """
     Aggregates actual submitted feedback records (strictly respecting Admin data isolation
-    and optional distribution/classification/date-range filters), synthesizes an operational
-    CO/CSO assessment summary using Gemma 3 4B, and persists coverage metadata.
+    and optional distribution/classification/equipment/formation-user-group/date-range filters),
+    synthesizes an operational CO/CSO assessment summary, and persists coverage metadata.
     """
+    from app.services.analytics_service import resolve_user_group_ids
+
     stmt = (
         select(FeedbackSubmission, Distribution.equipment_name, EquipmentCategory.name, EquipmentItem.equipment_identifier)
         .join(Distribution, FeedbackSubmission.distribution_id == Distribution.id)
@@ -1091,6 +1196,12 @@ def generate_ai_feedback_summary(
         stmt = stmt.where(FeedbackSubmission.distribution_id == distribution_id)
     if category_id:
         stmt = stmt.where(Distribution.equipment_category_id == category_id)
+    if equipment_name:
+        stmt = stmt.where(Distribution.equipment_name == equipment_name)
+    if user_id:
+        group_ids = resolve_user_group_ids(db, user_id)
+        if group_ids:
+            stmt = stmt.where(FeedbackSubmission.submitted_by.in_(group_ids))
     if date_from:
         start_dt = datetime.combine(date_from, datetime.min.time(), tzinfo=timezone.utc)
         stmt = stmt.where(FeedbackSubmission.submitted_at >= start_dt)

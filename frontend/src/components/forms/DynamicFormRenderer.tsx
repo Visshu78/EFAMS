@@ -2,14 +2,6 @@ import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { FormSchemaDocument, FormSectionConfig } from '../../types/models';
 
-const RATING_LABELS: Record<number, string> = {
-  1: 'Lowest',
-  2: 'Low',
-  3: 'Moderate',
-  4: 'High',
-  5: 'Highest',
-};
-
 interface DynamicFormRendererProps {
   schema: FormSchemaDocument;
   value: Record<string, any>;
@@ -130,16 +122,16 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
                 key={fld.id}
                 className={fld.field_type === 'long_text' ? 'md:col-span-2' : ''}
               >
-                <label className="block text-sm font-semibold text-ink mb-1">
+                <label className={readOnly ? 'block text-xs font-bold uppercase tracking-wider text-olive/85 mb-1' : 'block text-sm font-semibold text-olive mb-1'}>
                   {fld.label}
-                  {isReq && <span className="text-crimson ml-1">*</span>}
+                  {!readOnly && isReq && <span className="text-crimson ml-1">*</span>}
                 </label>
                 {fld.help_text && !readOnly && (
                   <p className="text-xs text-muted mb-1.5">{fld.help_text}</p>
                 )}
 
                 {readOnly ? (
-                  <div className="px-3 py-2 rounded bg-subtle border border-khakiborder text-sm text-ink min-h-[38px]">
+                  <div className="text-[15px] font-medium text-ink pb-2 border-b border-khakiborder/40 min-h-[28px]">
                     {val !== '' && val !== null && val !== undefined ? String(val) : '—'}
                   </div>
                 ) : fld.field_type === 'long_text' ? (
@@ -229,7 +221,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
       return (
         <div>
           {readOnly ? (
-            <div className="p-3.5 rounded bg-subtle border border-khakiborder text-sm text-ink whitespace-pre-wrap min-h-[72px]">
+            <div className="border-l-2 border-olive/35 pl-4 py-1 text-[15px] leading-relaxed text-ink whitespace-pre-wrap">
               {txt || '—'}
             </div>
           ) : (
@@ -443,74 +435,55 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
     if (sec.kind === 'RATING_MATRIX') {
       const ratings = secState.ratings || {};
       return (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-3 text-xs text-muted bg-subtle px-3 py-2 rounded border border-khakiborder">
-            <span className="font-semibold text-ink">Rating Scale:</span>
-            <span>1 – Lowest</span>
-            <span>•</span>
-            <span>2 – Low</span>
-            <span>•</span>
-            <span>3 – Moderate</span>
-            <span>•</span>
-            <span>4 – High</span>
-            <span>•</span>
-            <span>5 – Highest</span>
-          </div>
-
-          <div className="divide-y divide-khakiborder border border-khakiborder rounded-md bg-surface">
-            {sec.parameters.map((param) => {
-              const currentRating = Number(ratings[param.id] || 0);
-              const isReq = sec.required && param.required;
-              return (
-                <div
-                  key={param.id}
-                  className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-ink">
-                      {param.label}
-                      {isReq && <span className="text-crimson ml-1">*</span>}
-                    </p>
-                    {param.description && (
-                      <p className="text-xs text-muted mt-0.5">{param.description}</p>
-                    )}
-                  </div>
-
-                  {readOnly ? (
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded bg-sage-bg border border-olive/30 text-sage-text text-sm font-bold">
-                      {currentRating >= 1 && currentRating <= 5
-                        ? `${currentRating} / 5 (${RATING_LABELS[currentRating]})`
-                        : 'Not Rated'}
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-1.5">
-                      {[1, 2, 3, 4, 5].map((num) => {
-                        const selected = currentRating === num;
-                        return (
-                          <button
-                            key={num}
-                            type="button"
-                            onClick={() => updateRating(sec.id, param.id, num)}
-                            title={`${num} - ${RATING_LABELS[num]}`}
-                            className={`w-10 h-9 rounded text-sm font-bold border transition-colors ${
-                              selected
-                                ? 'bg-olive text-white border-olive shadow-sm'
-                                : 'bg-subtle text-ink border-khakiborder hover:border-olive'
-                            }`}
-                          >
-                            {num}
-                          </button>
-                        );
-                      })}
-                      <span className="ml-2 text-xs text-muted w-20 hidden md:inline-block">
-                        {currentRating ? RATING_LABELS[currentRating] : 'Select 1–5'}
-                      </span>
-                    </div>
+        <div className="divide-y divide-khakiborder/50">
+          {sec.parameters.map((param) => {
+            const currentRating = Number(ratings[param.id] || 0);
+            const isReq = sec.required && param.required;
+            return (
+              <div
+                key={param.id}
+                className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-ink">
+                    {param.label}
+                    {!readOnly && isReq && <span className="text-crimson ml-1">*</span>}
+                  </p>
+                  {param.description && (
+                    <p className="text-xs text-muted mt-0.5">{param.description}</p>
                   )}
                 </div>
-              );
-            })}
-          </div>
+
+                {readOnly ? (
+                  <div className="inline-flex items-center px-3 py-1 rounded-full bg-sage-bg text-sage-text text-sm font-bold shrink-0">
+                    {currentRating >= 1 && currentRating <= 5
+                      ? `${currentRating} / 5`
+                      : 'Not Rated'}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    {[1, 2, 3, 4, 5].map((num) => {
+                      const selected = currentRating === num;
+                      return (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={() => updateRating(sec.id, param.id, num)}
+                          className={`w-10 h-9 rounded-lg text-sm font-bold border transition-colors ${
+                            selected
+                              ? 'bg-olive text-white border-olive shadow-sm'
+                              : 'bg-subtle text-ink border-khakiborder hover:border-olive'
+                          }`}
+                        >
+                          {num}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       );
     }
@@ -523,29 +496,33 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="bg-surface rounded-2xl shadow-card divide-y divide-khakiborder/50 overflow-hidden">
       {visibleSections.map((sec, idx) => (
-        <section key={sec.id} className="card-surface overflow-hidden">
-          <div className="px-5 py-3.5 bg-chrome/75 border-b border-khakiborder flex items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center justify-center px-2 py-0.5 rounded text-xs font-bold bg-olive text-white">
-                  Section {sec.section_number || idx + 1}
-                </span>
-                <h3 className="text-base font-bold text-ink">
+        <section key={sec.id} className="p-6 sm:p-7">
+          <div className="flex items-start justify-between gap-3 mb-5">
+            <div className="flex items-start gap-3">
+              <span className="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold bg-olive text-white shadow-sm shrink-0 mt-0.5">
+                {String(sec.section_number || idx + 1).padStart(2, '0')}
+              </span>
+              <div>
+                <h3 className="text-base font-bold text-olive leading-snug">
                   {sec.title}
-                  {sec.required && sec.kind === 'LONG_TEXT' && (
+                  {!readOnly && sec.required && sec.kind === 'LONG_TEXT' && (
                     <span className="text-crimson ml-1">*</span>
                   )}
                 </h3>
+                {sec.description && (
+                  <p className="text-xs text-muted mt-0.5">{sec.description}</p>
+                )}
               </div>
-              {sec.description && <p className="text-xs text-muted mt-1">{sec.description}</p>}
             </div>
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted shrink-0">
-              {sec.required ? 'Mandatory' : 'Optional'}
-            </span>
+            {!readOnly && (
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted shrink-0">
+                {sec.required ? 'Mandatory' : 'Optional'}
+              </span>
+            )}
           </div>
-          <div className="p-5">{renderSectionBody(sec)}</div>
+          <div className="sm:pl-10">{renderSectionBody(sec)}</div>
         </section>
       ))}
     </div>

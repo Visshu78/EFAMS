@@ -342,14 +342,32 @@ def list_templates(db: Session, principal: PrincipalContext, active_only: bool =
         ver_count = (
             db.scalar(select(func.count(FormTemplateVersion.id)).where(FormTemplateVersion.template_id == tmpl.id)) or 0
         )
-        dist_count = (
-            db.scalar(
-                select(func.count(Distribution.id))
-                .join(FormTemplateVersion, Distribution.template_version_id == FormTemplateVersion.id)
-                .where(FormTemplateVersion.template_id == tmpl.id)
+        dist_stmt = (
+            select(
+                Distribution.id,
+                Distribution.reference_code,
+                Distribution.equipment_name,
+                Distribution.distribution_name,
+                Distribution.status,
             )
-            or 0
+            .join(FormTemplateVersion, Distribution.template_version_id == FormTemplateVersion.id)
+            .where(FormTemplateVersion.template_id == tmpl.id)
+            .order_by(Distribution.created_at.desc())
         )
+        if principal.is_admin:
+            dist_stmt = dist_stmt.where(Distribution.admin_id == principal.user_id)
+        dist_rows = db.execute(dist_stmt).all()
+        dist_list = [
+            {
+                "id": did,
+                "reference_code": ref,
+                "equipment_name": eq_name,
+                "distribution_name": d_name,
+                "status": d_status,
+            }
+            for did, ref, eq_name, d_name, d_status in dist_rows
+        ]
+        dist_count = len(dist_list)
         out.append(
             {
                 "id": tmpl.id,
@@ -362,6 +380,7 @@ def list_templates(db: Session, principal: PrincipalContext, active_only: bool =
                 "published_at": curr_ver.published_at if curr_ver else None,
                 "versions_count": ver_count,
                 "distributions_count": dist_count,
+                "distributions": dist_list,
                 "created_at": tmpl.created_at,
                 "updated_at": tmpl.updated_at,
             }

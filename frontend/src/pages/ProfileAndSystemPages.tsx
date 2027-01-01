@@ -11,6 +11,7 @@ import {
 const ACTION_LABELS: Record<string, string> = {
   AUTH_LOGIN_SUCCESS: 'Signed in to portal',
   AUTH_LOGIN_FAILED: 'Failed sign-in attempt',
+  ACCOUNT_LOCKED: 'Account locked (5 failed logins)',
   AUTH_LOGOUT: 'Signed out',
   ADMIN_CREATED: 'Created Admin account',
   ADMIN_UPDATED: 'Updated Admin account',
@@ -21,22 +22,47 @@ const ACTION_LABELS: Record<string, string> = {
   FORM_TEMPLATE_CREATED: 'Created new form',
   FORM_TEMPLATE_UPDATED: 'Saved form draft',
   FORM_TEMPLATE_PUBLISHED: 'Published form version',
+  FORM_TEMPLATE_DELETED: 'Deleted unused form',
   CATEGORY_CREATED: 'Created equipment class',
   CATEGORY_UPDATED: 'Updated equipment class',
   DISTRIBUTION_CREATED: 'Created equipment distribution',
   DISTRIBUTION_STATUS_CHANGED: 'Updated distribution status',
   EQUIPMENT_BULK_ASSIGNED: 'Assigned equipment units to user',
-  FEEDBACK_SUBMITTED: 'Submitted locked equipment feedback',
+  FEEDBACK_SUBMITTED: 'Submitted equipment feedback',
+  FEEDBACK_APPROVED: 'Approved submitted feedback',
+  FEEDBACK_REJECTED: 'Rejected feedback for revision',
+  FEEDBACK_PULLED_BACK: 'Pulled back submitted feedback',
+  NOTIFICATION_SENT: 'Sent reminder / notification',
+  SYSTEM_NOTIFICATION_SENT: 'System notification dispatched',
+  AI_SUMMARY_GENERATED: 'Generated offline AI summary',
+  PROMPT_INJECTION_DETECTED: 'Blocked prompt injection attempt',
   PASSWORD_CHANGED: 'Changed account password',
+  PASSWORD_RESET_REQUESTED: 'Requested password reset',
+  PASSWORD_RESET_APPROVED: 'Approved password reset',
+  PASSWORD_RESET_REJECTED: 'Rejected password reset',
 };
 
 function summarizeLogMeta(meta: Record<string, any> | undefined): string {
   if (!meta) return '—';
+  if (meta.title && meta.recipient_count !== undefined) {
+    return `${meta.title} (${meta.recipient_count} recipient${meta.recipient_count === 1 ? '' : 's'})`;
+  }
+  if (meta.title && meta.sent_count !== undefined) {
+    return `${meta.title} (${meta.sent_count} recipient${meta.sent_count === 1 ? '' : 's'})`;
+  }
+  if (meta.submission_reference) {
+    return meta.remarks
+      ? `${meta.submission_reference} — ${meta.remarks}`
+      : `${meta.submission_reference}${meta.equipment_identifier ? ` (${meta.equipment_identifier})` : ''}`;
+  }
   if (meta.equipment_name && meta.total_quantity) {
     return `${meta.equipment_name} (${meta.total_quantity} units)`;
   }
   if (meta.template_name && meta.version_number) {
     return `${meta.template_name} — v${meta.version_number}`;
+  }
+  if (meta.submissions_analyzed !== undefined) {
+    return `${meta.submissions_analyzed} submission(s) analyzed`;
   }
   if (meta.equipment_identifier) {
     return `Unit ${meta.equipment_identifier}`;
@@ -76,9 +102,8 @@ export const ActivityLogsPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        breadcrumb="System Audit Trail"
         title="System Activity Logs"
-        description="Immutable chronological record of authentication, template versioning, distributions, and locked submissions."
+        description="Chronological audit trail of forms, distributions, submissions, approvals, notifications, and security events."
         actions={
           <button onClick={loadLogs} className="btn-secondary">
             <RefreshCw className="w-4 h-4" />
@@ -95,14 +120,22 @@ export const ActivityLogsPage: React.FC = () => {
           className="input-field max-w-xs"
         >
           <option value="">All Audited Events</option>
-          <option value="AUTH_LOGIN_SUCCESS">AUTH_LOGIN_SUCCESS</option>
-          <option value="AUTH_LOGIN_FAILED">AUTH_LOGIN_FAILED</option>
-          <option value="ADMIN_CREATED">ADMIN_CREATED</option>
-          <option value="USER_CREATED">USER_CREATED</option>
-          <option value="FORM_TEMPLATE_PUBLISHED">FORM_TEMPLATE_PUBLISHED</option>
-          <option value="DISTRIBUTION_CREATED">DISTRIBUTION_CREATED</option>
-          <option value="EQUIPMENT_BULK_ASSIGNED">EQUIPMENT_BULK_ASSIGNED</option>
-          <option value="FEEDBACK_SUBMITTED">FEEDBACK_SUBMITTED</option>
+          <option value="FORM_TEMPLATE_CREATED">Form Created</option>
+          <option value="FORM_TEMPLATE_PUBLISHED">Form Published</option>
+          <option value="DISTRIBUTION_CREATED">Distribution Created</option>
+          <option value="FEEDBACK_SUBMITTED">Feedback Submitted</option>
+          <option value="FEEDBACK_APPROVED">Feedback Approved</option>
+          <option value="FEEDBACK_REJECTED">Feedback Rejected</option>
+          <option value="FEEDBACK_PULLED_BACK">Feedback Pulled Back</option>
+          <option value="SYSTEM_NOTIFICATION_SENT">System Notification Sent</option>
+          <option value="NOTIFICATION_SENT">Manual Reminder Sent</option>
+          <option value="AI_SUMMARY_GENERATED">AI Summary Generated</option>
+          <option value="AUTH_LOGIN_SUCCESS">Sign-In Success</option>
+          <option value="AUTH_LOGIN_FAILED">Failed Sign-In</option>
+          <option value="ACCOUNT_LOCKED">Account Locked</option>
+          <option value="PROMPT_INJECTION_DETECTED">Prompt Injection Blocked</option>
+          <option value="ADMIN_CREATED">Admin Created</option>
+          <option value="USER_CREATED">User Created</option>
         </select>
       </div>
 

@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowUpDown, CheckCircle2, ClipboardEdit, Clock, Eye, FileText, Search } from 'lucide-react';
+import { ArrowUpDown, CheckCircle2, ClipboardEdit, Clock, Eye, FileText, RotateCcw, Search } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, ApiError } from '../../lib/api';
 import {
+  ConfirmActionModal,
   EmptyState,
   KpiCard,
   Modal,
@@ -21,10 +22,34 @@ export const UserDashboardPage: React.FC = () => {
   const [data, setData] = useState<any | null>(null);
   const [search, setSearch] = useState('');
   const [sortAsc, setSortAsc] = useState(false);
+  const [pullingBackId, setPullingBackId] = useState<string | null>(null);
+  const [pullBackModalId, setPullBackModalId] = useState<string | null>(null);
+
+  const loadDashboard = () => {
+    apiRequest('/dashboard/user').then(setData);
+  };
 
   useEffect(() => {
-    apiRequest('/dashboard/user').then(setData);
+    loadDashboard();
   }, []);
+
+  const handleDashboardPullBack = (formId: string) => {
+    setPullBackModalId(formId);
+  };
+
+  const confirmDashboardPullBack = async () => {
+    if (!pullBackModalId) return;
+    setPullingBackId(pullBackModalId);
+    try {
+      await apiRequest(`/feedback-forms/${pullBackModalId}/pull-back`, { method: 'POST' });
+      setPullBackModalId(null);
+      loadDashboard();
+    } catch (err) {
+      window.alert(err instanceof ApiError ? err.message : 'Unable to pull back this form.');
+    } finally {
+      setPullingBackId(null);
+    }
+  };
 
   if (!data) {
     return <div className="card-surface p-8 text-center text-sm text-muted">Loading your dashboard...</div>;
@@ -54,7 +79,6 @@ export const UserDashboardPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        breadcrumb={isSubUser ? 'Sub-User Workspace' : 'Field Evaluator Workspace'}
         title={isSubUser ? 'Sub-User Equipment Feedback Dashboard' : 'My Equipment Feedback Dashboard'}
         description="Complete assigned unit-level equipment evaluations, review your entries, and submit locked feedback."
       />
@@ -136,10 +160,10 @@ export const UserDashboardPage: React.FC = () => {
                       <p className="font-bold text-ink">{f.equipment_name}</p>
                       <p className="text-xs text-muted">{f.category_name}</p>
                     </td>
-                    <td className="py-3 px-4 font-mono font-bold text-ink">
+                    <td className="py-3 px-4 tabular-nums font-semibold text-ink">
                       {f.equipment_identifier}
                     </td>
-                    <td className="py-3 px-4 font-mono text-xs text-muted">
+                    <td className="py-3 px-4 tabular-nums text-xs text-muted">
                       {f.distribution_reference}
                     </td>
                     <td className="py-3 px-4 text-xs text-muted">
@@ -196,10 +220,10 @@ export const UserDashboardPage: React.FC = () => {
                 {completedForms.map((f) => (
                   <tr key={f.feedback_form_id} className="hover:bg-subtle/50">
                     <td className="py-3 px-4 font-bold text-ink">{f.equipment_name}</td>
-                    <td className="py-3 px-4 font-mono text-xs font-bold text-ink">
+                    <td className="py-3 px-4 tabular-nums text-sm font-medium text-ink">
                       {f.equipment_identifier}
                     </td>
-                    <td className="py-3 px-4 font-mono text-xs text-olive font-semibold">
+                    <td className="py-3 px-4 tabular-nums text-sm text-olive font-semibold">
                       {f.submission_reference || '—'}
                     </td>
                     <td className="py-3 px-4 text-xs text-muted">
@@ -209,13 +233,26 @@ export const UserDashboardPage: React.FC = () => {
                       <StatusBadge status="SUBMITTED" />
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <button
-                        onClick={() => navigate(`/user/forms/${f.feedback_form_id}`)}
-                        className="btn-secondary py-1.5 px-3 text-xs"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        View Locked Record
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-2">
+                        {f.can_pull_back && (
+                          <button
+                            type="button"
+                            disabled={pullingBackId === f.feedback_form_id}
+                            onClick={() => handleDashboardPullBack(f.feedback_form_id)}
+                            className="btn-secondary py-1.5 px-3 text-xs border-crimson/40 text-crimson hover:bg-crimson hover:text-white"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            {pullingBackId === f.feedback_form_id ? 'Pulling Back...' : 'Pull Back'}
+                          </button>
+                        )}
+                        <button
+                          onClick={() => navigate(`/user/forms/${f.feedback_form_id}`)}
+                          className="btn-secondary py-1.5 px-3 text-xs"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          View Submission
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -272,6 +309,16 @@ export const UserDashboardPage: React.FC = () => {
           </div>
         </div>
       )}
+      <ConfirmActionModal
+        open={Boolean(pullBackModalId)}
+        title="Pull Back Submitted Form"
+        description="Pull back this submitted form to an editable draft so you can revise and resubmit?"
+        confirmLabel="Pull Back"
+        confirmVariant="danger"
+        loading={Boolean(pullingBackId)}
+        onClose={() => setPullBackModalId(null)}
+        onConfirm={confirmDashboardPullBack}
+      />
     </div>
   );
 };
@@ -289,6 +336,26 @@ export const UserFormsListPage: React.FC<{
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [loading, setLoading] = useState(true);
+  const [pullingBackId, setPullingBackId] = useState<string | null>(null);
+  const [pullBackModalId, setPullBackModalId] = useState<string | null>(null);
+
+  const handlePullBack = (formId: string) => {
+    setPullBackModalId(formId);
+  };
+
+  const confirmPullBack = async () => {
+    if (!pullBackModalId) return;
+    setPullingBackId(pullBackModalId);
+    try {
+      await apiRequest(`/feedback-forms/${pullBackModalId}/pull-back`, { method: 'POST' });
+      setPullBackModalId(null);
+      await fetchForms();
+    } catch (err) {
+      window.alert(err instanceof ApiError ? err.message : 'Unable to pull back this form.');
+    } finally {
+      setPullingBackId(null);
+    }
+  };
 
   useEffect(() => {
     setStatus(presetFilter === 'ALL' ? '' : presetFilter);
@@ -302,7 +369,12 @@ export const UserFormsListPage: React.FC<{
       if (search) qs.set('search', search);
       qs.set('sort_order', sortOrder);
       const res = await apiRequest<{ items: any[] }>(`/my-forms?${qs.toString()}`);
-      setForms(res.items);
+      const sorted = [...res.items].sort((a, b) => {
+        const aSubmitted = a.status === 'SUBMITTED' ? 1 : 0;
+        const bSubmitted = b.status === 'SUBMITTED' ? 1 : 0;
+        return aSubmitted - bSubmitted;
+      });
+      setForms(sorted);
     } finally {
       setLoading(false);
     }
@@ -322,7 +394,6 @@ export const UserFormsListPage: React.FC<{
   return (
     <div>
       <PageHeader
-        breadcrumb="Field Evaluator • Assigned Queue"
         title={pageTitle}
         description="Select any assigned equipment unit to complete or inspect its 7-section evaluation."
       />
@@ -347,9 +418,7 @@ export const UserFormsListPage: React.FC<{
             className="input-field"
           >
             <option value="">All Statuses</option>
-            <option value="PENDING_ALL">Pending + In Progress</option>
-            <option value="PENDING">Pending Only</option>
-            <option value="IN_PROGRESS">In Progress Drafts</option>
+            <option value="PENDING_ALL">Pending</option>
             <option value="SUBMITTED">Submitted</option>
           </select>
         )}
@@ -383,7 +452,7 @@ export const UserFormsListPage: React.FC<{
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-mono text-xs font-bold text-olive">
+                      <p className="tabular-nums text-xs font-bold text-olive">
                         {f.equipment_identifier}
                       </p>
                       <h3 className="text-base font-bold text-ink mt-0.5">{f.equipment_name}</h3>
@@ -412,14 +481,25 @@ export const UserFormsListPage: React.FC<{
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-khakiborder flex justify-end">
+                <div className="pt-3 border-t border-khakiborder flex flex-wrap items-center justify-end gap-2">
+                  {isLocked && f.can_pull_back && (
+                    <button
+                      type="button"
+                      disabled={pullingBackId === f.feedback_form_id}
+                      onClick={() => handlePullBack(f.feedback_form_id)}
+                      className="btn-secondary w-full sm:w-auto border-crimson/40 text-crimson hover:bg-crimson hover:text-white"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      {pullingBackId === f.feedback_form_id ? 'Pulling Back...' : 'Pull Back'}
+                    </button>
+                  )}
                   <button
                     onClick={() => navigate(`${formBasePath}/${f.feedback_form_id}`)}
                     className={isLocked ? 'btn-secondary w-full sm:w-auto' : 'btn-primary w-full sm:w-auto'}
                   >
                     {isLocked ? (
                       <>
-                        <Eye className="w-4 h-4" /> View Locked Submission
+                        <Eye className="w-4 h-4" /> View Submission
                       </>
                     ) : (
                       <>
@@ -434,6 +514,16 @@ export const UserFormsListPage: React.FC<{
           })}
         </div>
       )}
+      <ConfirmActionModal
+        open={Boolean(pullBackModalId)}
+        title="Pull Back Submitted Form"
+        description="Pull back this submitted form to an editable draft so you can revise and resubmit?"
+        confirmLabel="Pull Back"
+        confirmVariant="danger"
+        loading={Boolean(pullingBackId)}
+        onClose={() => setPullBackModalId(null)}
+        onConfirm={confirmPullBack}
+      />
     </div>
   );
 };

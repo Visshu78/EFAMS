@@ -21,6 +21,7 @@ interface TargetsResponse {
   can_broadcast_system: boolean;
   users: { id: string; username: string; full_name: string; role: string; unit_designation: string }[];
   distributions: { id: string; reference_code: string; equipment_name: string; pending_count: number }[];
+  branches?: { id: string; full_name: string; username: string; unit_designation: string; member_count: number }[];
 }
 
 export const NotificationBell: React.FC = () => {
@@ -36,6 +37,7 @@ export const NotificationBell: React.FC = () => {
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [userSearch, setUserSearch] = useState('');
   const [selectedDistId, setSelectedDistId] = useState('');
+  const [selectedBranchAdminId, setSelectedBranchAdminId] = useState('');
   const [title, setTitle] = useState('Pending Feedback Reminder');
   const [message, setMessage] = useState(
     'Please complete and submit your assigned equipment feedback forms at the earliest.'
@@ -154,6 +156,7 @@ export const NotificationBell: React.FC = () => {
           scope,
           user_ids: scope === 'USERS' ? selectedUserIds : [],
           distribution_id: scope === 'DISTRIBUTION_PENDING' ? selectedDistId || null : null,
+          branch_admin_id: scope === 'UNIT' ? selectedBranchAdminId || null : null,
           title,
           message,
         }),
@@ -200,11 +203,11 @@ export const NotificationBell: React.FC = () => {
           setOpen(next);
           if (next) fetchNotifications();
         }}
-        className="relative p-2 rounded-lg border border-khakiborder bg-surface text-ink hover:bg-subtle transition-colors"
+        className="relative w-10 h-10 rounded-xl border border-khakiborder bg-surface text-ink hover:bg-subtle transition-colors flex items-center justify-center"
         title="Notifications & Reminders"
         aria-label="Notifications"
       >
-        <Bell className="w-4 h-4" />
+        <Bell className="w-5 h-5" />
         {unreadCount > 0 && (
           <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-crimson text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
             {unreadCount > 9 ? '9+' : unreadCount}
@@ -334,7 +337,9 @@ export const NotificationBell: React.FC = () => {
                     : 'bg-subtle text-ink border-khakiborder hover:bg-chrome'
                 }`}
               >
-                Entire Unit ({targets?.users.length || 0})
+                {(targets?.branches || []).length > 0
+                  ? 'Specific Branch'
+                  : `My Branch Users (${targets?.users.length || 0})`}
               </button>
               {targets?.can_broadcast_system && (
                 <button
@@ -387,6 +392,27 @@ export const NotificationBell: React.FC = () => {
                   <p className="p-3 text-xs text-muted text-center">No matching recipients.</p>
                 )}
               </div>
+            </div>
+          )}
+
+          {scope === 'UNIT' && (targets?.branches || []).length > 0 && (
+            <div>
+              <label className="label-text">Select Branch (Admin + Users + Sub-Users)</label>
+              <select
+                required
+                value={selectedBranchAdminId}
+                onChange={(e) => setSelectedBranchAdminId(e.target.value)}
+                className="input-field text-xs"
+              >
+                <option value="">Choose branch...</option>
+                {(targets?.branches || []).map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.full_name}
+                    {b.unit_designation ? ` — ${b.unit_designation}` : ''} ({b.member_count}{' '}
+                    {b.member_count === 1 ? 'member' : 'members'})
+                  </option>
+                ))}
+              </select>
             </div>
           )}
 

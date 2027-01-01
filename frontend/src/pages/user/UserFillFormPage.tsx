@@ -3,7 +3,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
-  ArrowRight,
   CheckCircle2,
   Lock,
   Printer,
@@ -13,9 +12,19 @@ import {
   Send,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { apiRequest, ApiError, downloadAuthenticatedReport } from '../../lib/api';
+import {
+  apiRequest,
+  ApiError,
+  downloadAuthenticatedReport,
+  openAuthenticatedPdf,
+} from '../../lib/api';
 import { DynamicFormRenderer } from '../../components/forms/DynamicFormRenderer';
-import { PageHeader, StatusBadge, formatDateTime } from '../../components/ui/SharedComponents';
+import {
+  ConfirmActionModal,
+  PageHeader,
+  StatusBadge,
+  formatDateTime,
+} from '../../components/ui/SharedComponents';
 import { FormSchemaDocument, FormSectionConfig } from '../../types/models';
 
 export const UserFillFormPage: React.FC = () => {
@@ -27,20 +36,25 @@ export const UserFillFormPage: React.FC = () => {
   const [formContext, setFormContext] = useState<any | null>(null);
   const [sectionsState, setSectionsState] = useState<Record<string, any>>({});
 
-  // Guided step-by-step index (0..sections.length-1), or 'ALL' if user toggles single-page
-  const [currentStepIdx, setCurrentStepIdx] = useState<number>(0);
-  const [showAllAtOnce, setShowAllAtOnce] = useState<boolean>(false);
   const [reviewMode, setReviewMode] = useState<boolean>(false);
   const [confirmFinalLock, setConfirmFinalLock] = useState<boolean>(false);
 
   const [savingDraft, setSavingDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [pullingBack, setPullingBack] = useState(false);
+  const [pullBackOpen, setPullBackOpen] = useState(false);
   const [extractingOcr, setExtractingOcr] = useState(false);
   const [sourceMode, setSourceMode] = useState<'DIGITAL' | 'OCR_ASSISTED'>('DIGITAL');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [banner, setBanner] = useState<string | null>(null);
+  const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null);
+  const lastSavedJsonRef = useRef<string>('');
+  const latestSectionsRef = useRef<Record<string, any>>({});
+
+  useEffect(() => {
+    latestSectionsRef.current = sectionsState;
+  }, [sectionsState]);
 
   const loadForm = async () => {
     if (!formId) return;
@@ -48,14 +62,40 @@ export const UserFillFormPage: React.FC = () => {
     setFormContext(data);
     if (data.is_locked && data.submission?.response_json?.sections) {
       setSectionsState(data.submission.response_json.sections);
+      lastSavedJsonRef.current = JSON.stringify(data.submission.response_json.sections);
     } else if (data.draft_response_json?.sections) {
       setSectionsState(data.draft_response_json.sections);
+      lastSavedJsonRef.current = JSON.stringify(data.draft_response_json.sections);
+    } else {
+      lastSavedJsonRef.current = JSON.stringify({});
     }
   };
 
   useEffect(() => {
     loadForm();
   }, [formId]);
+
+  // Quiet 60-second auto-save while filling so slow typists never lose work
+  useEffect(() => {
+    if (!formId || !formContext || formContext.is_locked || reviewMode) return;
+    const interval = window.setInterval(async () => {
+      const serialized = JSON.stringify(latestSectionsRef.current || {});
+      if (serialized === lastSavedJsonRef.current) return;
+      try {
+        await apiRequest(`/feedback-forms/${formId}/draft`, {
+          method: 'PUT',
+          body: JSON.stringify({ response_json: { sections: latestSectionsRef.current } }),
+        });
+        lastSavedJsonRef.current = serialized;
+        setLastAutoSavedAt(
+          new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+        );
+      } catch {
+        // Silent retry on next cycle
+      }
+    }, 60000);
+    return () => window.clearInterval(interval);
+  }, [formId, formContext, reviewMode]);
 
   if (!formContext) {
     return (
@@ -125,31 +165,15 @@ export const UserFillFormPage: React.FC = () => {
         method: 'PUT',
         body: JSON.stringify({ response_json: { sections: sectionsState } }),
       });
+      lastSavedJsonRef.current = JSON.stringify(sectionsState);
+      setLastAutoSavedAt(
+        new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+      );
       setBanner('Draft saved.');
     } catch (err) {
       if (err instanceof ApiError) setValidationErrors([err.message]);
     } finally {
       setSavingDraft(false);
-    }
-  };
-
-  const handleNextStep = () => {
-    // Validate current section before advancing so mistakes are caught early and gently
-    const currentSec = sections[currentStepIdx];
-    if (currentSec) {
-      const stepErrs = validateSections([currentSec]);
-      if (stepErrs.length > 0) {
-        setValidationErrors(stepErrs);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-    }
-    setValidationErrors([]);
-    if (currentStepIdx < totalSections - 1) {
-      setCurrentStepIdx(currentStepIdx + 1);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else {
-      handleProceedToReview();
     }
   };
 
@@ -180,7 +204,6 @@ export const UserFillFormPage: React.FC = () => {
       });
       setSectionsState(res.sections || {});
       setSourceMode('OCR_ASSISTED');
-      setCurrentStepIdx(0);
       setBanner(
         `Handwritten answers extracted in ${res.elapsed_seconds}s and saved to draft. Please review each section before final submission.`
       );
@@ -221,15 +244,17 @@ export const UserFillFormPage: React.FC = () => {
     }
   };
 
-  const handlePullBack = async () => {
+  const handlePullBack = () => {
+    setPullBackOpen(true);
+  };
+
+  const confirmPullBack = async () => {
     if (!formId) return;
-    if (!window.confirm('Pull back this submitted form to editable draft so you can revise and resubmit?')) {
-      return;
-    }
     setPullingBack(true);
     setValidationErrors([]);
     try {
       await apiRequest(`/feedback-forms/${formId}/pull-back`, { method: 'POST' });
+      setPullBackOpen(false);
       await loadForm();
       setReviewMode(false);
       setConfirmFinalLock(false);
@@ -242,16 +267,14 @@ export const UserFillFormPage: React.FC = () => {
     }
   };
 
-  const activeSec = sections[currentStepIdx];
-
   return (
     <div className="max-w-4xl mx-auto">
       <div className="mb-3">
         <button
           onClick={() => navigate(backPath)}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-ink"
+          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-surface border border-khakiborder shadow-sm text-sm font-semibold text-olive hover:bg-olive hover:text-white transition-colors"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
+          <ArrowLeft className="w-4 h-4" />
           Back to My Forms
         </button>
       </div>
@@ -259,7 +282,7 @@ export const UserFillFormPage: React.FC = () => {
       <PageHeader
         title={`${formContext.equipment.equipment_name} (${formContext.equipment.equipment_identifier})`}
         description={`${formContext.equipment.category_name} • Distribution ${formContext.distribution.reference_code}`}
-        actions={<StatusBadge status={formContext.status} />}
+        actions={!isLocked ? <StatusBadge status={formContext.status} /> : undefined}
       />
 
       {/* Returned / Rejected by Admin Banner */}
@@ -275,13 +298,13 @@ export const UserFillFormPage: React.FC = () => {
 
       {/* Clean Locked / Approval Banner */}
       {isLocked && formContext.submission && (
-        <div className="mb-6 p-4 rounded-xl bg-sage-bg border border-olive/35 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-6 px-5 py-3.5 rounded-xl bg-sage-bg/70 border-l-4 border-olive flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Lock className="w-5 h-5 text-olive shrink-0" />
+            <Lock className="w-4 h-4 text-olive shrink-0" />
             <div>
               <p className="text-sm font-bold text-sage-text">
                 {formContext.submission.approval_status === 'APPROVED'
-                  ? `Approved & Permanently Locked (${formContext.submission.submission_reference})`
+                  ? `Approved & Locked • ${formContext.submission.submission_reference}`
                   : `Submitted • Pending Admin Approval (${formContext.submission.submission_reference})`}
               </p>
               <p className="text-xs text-muted">
@@ -296,7 +319,7 @@ export const UserFillFormPage: React.FC = () => {
               )}
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <StatusBadge
               status={
                 formContext.submission.approval_status === 'APPROVED'
@@ -304,6 +327,14 @@ export const UserFillFormPage: React.FC = () => {
                   : 'PENDING_APPROVAL'
               }
             />
+            <button
+              type="button"
+              onClick={() => openAuthenticatedPdf(`/submissions/${formId}/pdf`)}
+              className="btn-secondary py-1.5 px-3 text-xs"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              View as PDF
+            </button>
             {formContext.can_pull_back && (
               <button
                 type="button"
@@ -312,7 +343,7 @@ export const UserFillFormPage: React.FC = () => {
                 className="btn-secondary py-1.5 px-3 text-xs border-crimson/40 text-crimson hover:bg-crimson hover:text-white"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                {pullingBack ? 'Pulling Back...' : 'Pull Back for Edit'}
+                {pullingBack ? 'Pulling Back...' : 'Pull Back'}
               </button>
             )}
           </div>
@@ -344,7 +375,7 @@ export const UserFillFormPage: React.FC = () => {
 
       {/* Printable Form & Handwritten Scan Auto-Fill Bar */}
       {!isLocked && !reviewMode && (
-        <div className="card-surface p-4 mb-4 bg-subtle/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="mb-5 px-4 py-3 rounded-xl bg-subtle/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-ink">
               Paper & Handwritten Scan Workflow
@@ -388,51 +419,6 @@ export const UserFillFormPage: React.FC = () => {
         </div>
       )}
 
-      {/* Guided Stepper Bar (shown when filling) */}
-      {!isLocked && !reviewMode && (
-        <div className="card-surface p-4 mb-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted">
-              {showAllAtOnce
-                ? `Showing All ${totalSections} Sections`
-                : `Step ${currentStepIdx + 1} of ${totalSections}: ${activeSec?.title || ''}`}
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowAllAtOnce(!showAllAtOnce)}
-              className="text-xs font-semibold text-olive underline"
-            >
-              {showAllAtOnce ? 'Switch to Step-by-Step View' : 'Show All Sections on One Page'}
-            </button>
-          </div>
-
-          {!showAllAtOnce && (
-            <div className="flex flex-wrap gap-1.5">
-              {sections.map((s, idx) => {
-                const isCurrent = idx === currentStepIdx;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => {
-                      setValidationErrors([]);
-                      setCurrentStepIdx(idx);
-                    }}
-                    className={`px-2.5 py-1 rounded text-xs font-semibold border transition-colors ${
-                      isCurrent
-                        ? 'bg-olive text-white border-olive'
-                        : 'bg-subtle text-ink border-khakiborder hover:bg-chrome'
-                    }`}
-                  >
-                    {idx + 1}. {s.title.length > 18 ? `${s.title.slice(0, 18)}…` : s.title}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Review Banner */}
       {reviewMode && !isLocked && (
         <div className="mb-5 p-4 rounded-md bg-chrome border border-gold">
@@ -443,39 +429,25 @@ export const UserFillFormPage: React.FC = () => {
         </div>
       )}
 
-      {/* Form Renderer */}
+      {/* Form Renderer — Always Show All Sections on One Page */}
       <DynamicFormRenderer
         schema={schema}
         value={sectionsState}
         onChange={setSectionsState}
         readOnly={isLocked || reviewMode}
-        activeSectionFilter={
-          isLocked || reviewMode || showAllAtOnce ? null : activeSec?.id || null
-        }
+        activeSectionFilter={null}
       />
 
       {/* Clean Navigation & Submit Footer */}
       {!isLocked && (
         <div className="mt-6 card-surface p-4 sm:p-5">
           {!reviewMode ? (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                {!showAllAtOnce && currentStepIdx > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setValidationErrors([]);
-                      setCurrentStepIdx(currentStepIdx - 1);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="btn-secondary"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                    Previous
-                  </button>
-                )}
-              </div>
-
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <span className="text-xs text-muted">
+                {lastAutoSavedAt
+                  ? `Draft auto-saved at ${lastAutoSavedAt}`
+                  : 'Drafts auto-save every 60 seconds while editing'}
+              </span>
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
@@ -487,17 +459,10 @@ export const UserFillFormPage: React.FC = () => {
                   {savingDraft ? 'Saving...' : 'Save Draft'}
                 </button>
 
-                {showAllAtOnce || currentStepIdx === totalSections - 1 ? (
-                  <button type="button" onClick={handleProceedToReview} className="btn-primary">
-                    <CheckCircle2 className="w-4 h-4" />
-                    Review & Submit
-                  </button>
-                ) : (
-                  <button type="button" onClick={handleNextStep} className="btn-primary">
-                    Next Section
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                )}
+                <button type="button" onClick={handleProceedToReview} className="btn-primary">
+                  <CheckCircle2 className="w-4 h-4" />
+                  Review & Submit
+                </button>
               </div>
             </div>
           ) : (
@@ -538,6 +503,16 @@ export const UserFillFormPage: React.FC = () => {
           )}
         </div>
       )}
+      <ConfirmActionModal
+        open={pullBackOpen}
+        title="Pull Back Submitted Form"
+        description="Pull back this submitted form to an editable draft so you can revise and resubmit?"
+        confirmLabel="Pull Back"
+        confirmVariant="danger"
+        loading={pullingBack}
+        onClose={() => setPullBackOpen(false)}
+        onConfirm={confirmPullBack}
+      />
     </div>
   );
 };

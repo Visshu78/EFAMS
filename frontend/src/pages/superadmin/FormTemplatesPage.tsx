@@ -30,6 +30,34 @@ export const FormTemplatesPage: React.FC = () => {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [sourceTemplateId, setSourceTemplateId] = useState('');
+  const [hoveredDist, setHoveredDist] = useState<{
+    formName: string;
+    distributions: Array<{
+      id: string;
+      reference_code: string;
+      equipment_name: string;
+      distribution_name: string;
+      status: string;
+    }>;
+    left: number;
+    top?: number;
+    bottom?: number;
+  } | null>(null);
+
+  const showDistTooltip = (e: React.MouseEvent<HTMLElement>, tmpl: any) => {
+    const dists = tmpl.distributions || [];
+    if (dists.length === 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUpward = spaceBelow < 220;
+    setHoveredDist({
+      formName: tmpl.name,
+      distributions: dists,
+      left: Math.max(12, Math.min(rect.left - 30, window.innerWidth - 320)),
+      top: openUpward ? undefined : rect.bottom + 8,
+      bottom: openUpward ? window.innerHeight - rect.top + 8 : undefined,
+    });
+  };
 
   const fetchTemplates = async () => {
     setLoading(true);
@@ -129,9 +157,6 @@ export const FormTemplatesPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        breadcrumb={
-          isSuperAdmin ? 'Super Admin • Forms' : 'Formation Admin • Assessment Forms'
-        }
         title={isSuperAdmin ? 'Forms' : 'Assessment Forms'}
         description={
           isSuperAdmin
@@ -170,111 +195,148 @@ export const FormTemplatesPage: React.FC = () => {
           description="Create your first equipment assessment form."
         />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {templates.map((t) => (
-            <div key={t.id} className="card-surface p-5 flex flex-col justify-between gap-4">
-              <div>
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-mono text-muted">{t.code}</p>
-                    <h3 className="text-base font-bold text-ink mt-0.5">{t.name}</h3>
-                  </div>
-                  <StatusBadge status={t.status} />
-                </div>
-                <p className="text-xs text-muted mt-2">
-                  {t.description || 'Configurable 7-section assessment template.'}
-                </p>
-
-                <div className="mt-4 grid grid-cols-3 gap-2 p-3 rounded bg-subtle border border-khakiborder text-center">
-                  <div>
-                    <p className="text-[11px] uppercase text-muted font-semibold">Latest Version</p>
-                    <p className="text-sm font-bold text-ink mt-0.5">
-                      {t.current_version_number ? `v${t.current_version_number}` : 'Unpublished'}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] uppercase text-muted font-semibold">Total Versions</p>
-                    <p className="text-sm font-bold text-ink mt-0.5">{t.versions_count}</p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] uppercase text-muted font-semibold">Distributions</p>
-                    <p className="text-sm font-bold text-ink mt-0.5">{t.distributions_count}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-khakiborder flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-muted">
-                  Published: {formatDateTime(t.published_at)}
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  {!isSuperAdmin && t.current_published_version_id && (
-                    <button
-                      onClick={() => openVersionSnapshotPreview(t.current_published_version_id)}
-                      className="btn-primary py-1.5 px-3 text-xs"
-                      title="Preview full form sections and fields"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      Preview Form
-                    </button>
-                  )}
-                  <button
-                    onClick={() =>
-                      downloadAuthenticatedReport(
-                        `/form-templates/${t.id}/printable-pdf`,
-                        `${t.code}_printable_form.pdf`
-                      )
-                    }
-                    className="btn-secondary py-1.5 px-3 text-xs"
-                    title="Download clean blank printable A4 PDF"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    Print PDF
-                  </button>
-                  {isSuperAdmin && (
-                    <>
+        <div className="card-surface overflow-x-auto">
+          <table className="w-full text-left border-collapse min-w-[760px]">
+            <thead>
+              <tr className="bg-chrome border-b border-khakiborder text-xs font-bold uppercase tracking-wider text-ink">
+                <th className="py-3 px-4">Assessment Form</th>
+                <th className="py-3 px-4">Version</th>
+                <th className="py-3 px-4">Distributions</th>
+                <th className="py-3 px-4">Published</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-khakiborder text-sm">
+              {templates.map((t) => (
+                <tr key={t.id} className="hover:bg-subtle/40 transition-colors">
+                  <td className="py-3.5 px-4">
+                    <p className="font-bold text-ink">{t.name}</p>
+                  </td>
+                  <td className="py-3.5 px-4 tabular-nums">
+                    <span className="font-semibold text-ink">
+                      {t.current_version_number ? `v${t.current_version_number}` : 'Draft'}
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-4 tabular-nums font-semibold text-ink">
+                    {t.distributions_count > 0 ? (
+                      <span
+                        onMouseEnter={(e) => showDistTooltip(e, t)}
+                        onMouseLeave={() => setHoveredDist(null)}
+                        className="inline-flex items-center px-2 py-0.5 rounded-md text-olive underline cursor-pointer hover:bg-sage-bg transition-colors"
+                      >
+                        {t.distributions_count}
+                      </span>
+                    ) : (
+                      <span className="text-muted">0</span>
+                    )}
+                  </td>
+                  <td className="py-3.5 px-4 text-xs text-muted whitespace-nowrap">
+                    {formatDateTime(t.published_at)}
+                  </td>
+                  <td className="py-3.5 px-4">
+                    <StatusBadge status={t.status} />
+                  </td>
+                  <td className="py-3.5 px-4 text-right">
+                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                      {!isSuperAdmin && t.current_published_version_id && (
+                        <button
+                          onClick={() => openVersionSnapshotPreview(t.current_published_version_id)}
+                          className="btn-primary py-1.5 px-3 text-xs"
+                          title="Preview full form sections and fields"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          Preview Form
+                        </button>
+                      )}
                       <button
-                        onClick={() => openVersionHistory(t.id)}
+                        onClick={() =>
+                          downloadAuthenticatedReport(
+                            `/form-templates/${t.id}/printable-pdf`,
+                            `${t.code}_printable_form.pdf`
+                          )
+                        }
                         className="btn-secondary py-1.5 px-3 text-xs"
+                        title="Download clean blank printable A4 PDF"
                       >
-                        <History className="w-3.5 h-3.5" />
-                        Versions
+                        <Printer className="w-3.5 h-3.5" />
+                        Print PDF
                       </button>
-                      {t.current_published_version_id && (
-                        <button
-                          onClick={() => toggleStatus(t)}
-                          className="btn-secondary py-1.5 px-3 text-xs"
-                        >
-                          <Power className="w-3.5 h-3.5" />
-                          {t.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                        </button>
+                      {isSuperAdmin && (
+                        <>
+                          <button
+                            onClick={() => openVersionHistory(t.id)}
+                            className="btn-secondary py-1.5 px-3 text-xs"
+                          >
+                            <History className="w-3.5 h-3.5" />
+                            Versions
+                          </button>
+                          {t.current_published_version_id && (
+                            <button
+                              onClick={() => toggleStatus(t)}
+                              className="btn-secondary py-1.5 px-3 text-xs"
+                            >
+                              <Power className="w-3.5 h-3.5" />
+                              {t.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                            </button>
+                          )}
+                          <button
+                            onClick={() => navigate(`/super-admin/form-builder?templateId=${t.id}`)}
+                            className="btn-primary py-1.5 px-3 text-xs"
+                          >
+                            <Sliders className="w-3.5 h-3.5" />
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => setDeleteTarget(t)}
+                            title="Delete form"
+                            className="p-1.5 rounded border border-crimson/40 text-crimson hover:bg-crimson hover:text-white transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
                       )}
-                      <button
-                        onClick={() => navigate(`/super-admin/form-builder?templateId=${t.id}`)}
-                        className="btn-primary py-1.5 px-3 text-xs"
-                      >
-                        <Sliders className="w-3.5 h-3.5" />
-                        Edit
-                      </button>
-                      {t.distributions_count === 0 && (
-                        <button
-                          onClick={() => setDeleteTarget(t)}
-                          title="Permanently delete unused form"
-                          className="p-1.5 rounded border border-crimson/40 text-crimson hover:bg-crimson hover:text-white transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
       {/* Version History Modal */}
+      {hoveredDist && (
+        <div
+          style={{
+            left: hoveredDist.left,
+            ...(hoveredDist.top !== undefined ? { top: hoveredDist.top } : {}),
+            ...(hoveredDist.bottom !== undefined ? { bottom: hoveredDist.bottom } : {}),
+          }}
+          className="fixed z-50 w-76 max-h-72 overflow-y-auto rounded-xl bg-surface border border-khakiborder shadow-elevated p-3.5 pointer-events-none"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-wider text-olive mb-2">
+            Distributions Using This Form
+          </p>
+          <ul className="space-y-2">
+            {hoveredDist.distributions.map((d) => (
+              <li
+                key={d.id}
+                className="flex items-center justify-between gap-2 text-xs border-b border-khakiborder/40 last:border-0 pb-1.5 last:pb-0"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-ink truncate">{d.equipment_name}</p>
+                  <p className="text-[10px] text-muted tabular-nums truncate">
+                    {d.reference_code} • {d.distribution_name}
+                  </p>
+                </div>
+                <StatusBadge status={d.status} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <Modal
         open={Boolean(historyModal)}
         onClose={() => setHistoryModal(null)}
@@ -385,40 +447,91 @@ export const FormTemplatesPage: React.FC = () => {
         )}
       </Modal>
 
-      {/* Delete Confirmation Modal */}
+      {/* Delete Confirmation / Pending-Forms Guard Modal */}
       <Modal
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        title="Delete Form"
-        subtitle="This action permanently removes the unused template and its versions."
+        title={
+          deleteTarget && deleteTarget.distributions_count > 0
+            ? 'Cannot Delete Form'
+            : 'Delete Form'
+        }
+        subtitle={
+          deleteTarget && deleteTarget.distributions_count > 0
+            ? 'Active distributions and pending forms are linked to this form.'
+            : 'This action permanently removes the unused template and its versions.'
+        }
         maxWidth="max-w-md"
       >
-        {deleteTarget && (
-          <div className="space-y-4">
-            <p className="text-sm text-ink">
-              Are you sure you want to permanently delete{' '}
-              <strong className="text-crimson">{deleteTarget.name}</strong>?
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                className="btn-secondary"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={handleDeleteTemplate}
-                className="btn-danger"
-              >
-                <Trash2 className="w-4 h-4" />
-                {deleting ? 'Deleting...' : 'Delete Permanently'}
-              </button>
+        {deleteTarget &&
+          (deleteTarget.distributions_count > 0 ? (
+            <div className="space-y-4">
+              <div className="p-3.5 rounded-lg bg-crimson/10 border border-crimson/35 text-sm text-ink space-y-1.5">
+                <p className="font-bold text-crimson">
+                  Forms are already pending under "{deleteTarget.name}"
+                </p>
+                <p className="text-xs text-ink leading-relaxed">
+                  This form is currently linked to{' '}
+                  <strong>
+                    {deleteTarget.distributions_count} distribution
+                    {deleteTarget.distributions_count === 1 ? '' : 's'}
+                  </strong>
+                  . Finish all pending forms before deleting this form (or use{' '}
+                  <strong>Deactivate</strong> to stop new distributions).
+                </p>
+              </div>
+              {(deleteTarget.distributions || []).length > 0 && (
+                <ul className="space-y-1.5 max-h-40 overflow-y-auto text-xs border border-khakiborder rounded-lg p-3 bg-subtle/60">
+                  {deleteTarget.distributions.map((d: any) => (
+                    <li
+                      key={d.id}
+                      className="flex items-center justify-between gap-2 border-b border-khakiborder/40 last:border-0 pb-1 last:pb-0"
+                    >
+                      <span className="font-semibold text-ink truncate">
+                        {d.equipment_name}{' '}
+                        <span className="text-muted font-normal">({d.reference_code})</span>
+                      </span>
+                      <StatusBadge status={d.status} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(null)}
+                  className="btn-primary"
+                >
+                  OK
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="space-y-4">
+              <p className="text-sm text-ink">
+                Are you sure you want to permanently delete{' '}
+                <strong className="text-crimson">{deleteTarget.name}</strong>?
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(null)}
+                  className="btn-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={handleDeleteTemplate}
+                  className="btn-danger"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  {deleting ? 'Deleting...' : 'Delete Permanently'}
+                </button>
+              </div>
+            </div>
+          ))}
       </Modal>
 
       {/* Create / Duplicate Template Modal */}
