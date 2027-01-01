@@ -8,9 +8,12 @@ from app.core.config import get_settings
 from app.core.deps import PrincipalContext
 from app.core.security import (
     create_access_token,
+    ensure_password_not_reused,
     generate_refresh_token,
     hash_password,
     hash_refresh_token,
+    push_password_history,
+    validate_password_complexity,
     verify_password,
 )
 from app.models.entities import User, UserRole, UserSession
@@ -62,24 +65,90 @@ def authenticate_user(
 ) -> AuthTokensOut:
     normalized = username.strip()
     user = db.scalar(select(User).where(User.username == normalized))
+    now_check = datetime.now(timezone.utc)
+
+    # Enforce 15-minute account lockout after 5 consecutive failed logins
+    if user and user.locked_until is not None:
+        locked_dt = (
+            user.locked_until.replace(tzinfo=timezone.utc)
+            if user.locked_until.tzinfo is None
+            else user.locked_until
+        )
+        if locked_dt > now_check:
+            mins_left = max(1, int(((locked_dt - now_check).total_seconds() + 59) // 60))
+            raise HTTPException(
+                status_code=status.HTTP_423_LOCKED,
+                detail=f"Account temporarily locked due to repeated failed logins. Try again in {mins_left} minute(s) or contact Super Admin.",
+            )
+        # Lockout window expired -> reset counters automatically
+        user.failed_login_attempts = 0
+        user.locked_until = None
 
     if not user or not verify_password(password, user.password_hash):
+        locked_now = False
+        if user:
+            user.failed_login_attempts = int(user.failed_login_attempts or 0) + 1
+            if user.failed_login_attempts >= settings.ACCOUNT_LOCKOUT_MAX_ATTEMPTS:
+                user.locked_until = now_check + timedelta(minutes=settings.ACCOUNT_LOCKOUT_MINUTES)
+                locked_now = True
+
         log_activity(
             db,
             actor_id=user.id if user else None,
             actor_role=user.role if user else None,
             admin_scope_id=_resolve_admin_scope(user) if user else None,
-            action="AUTH_LOGIN_FAILED",
+            action="ACCOUNT_LOCKED" if locked_now else "AUTH_LOGIN_FAILED",
             entity_type="User",
             entity_id=user.id if user else None,
             ip_address=ip_address,
-            metadata_json={"attempted_username": normalized},
+            metadata_json={
+                "attempted_username": normalized,
+                "failed_attempts": user.failed_login_attempts if user else 1,
+                "locked_minutes": settings.ACCOUNT_LOCKOUT_MINUTES if locked_now else 0,
+            },
         )
+        if locked_now and user:
+            from app.services.notification_service import notify_users
+
+            sa_ids = list(
+                db.scalars(
+                    select(User.id).where(User.role == UserRole.SUPER_ADMIN.value, User.is_active.is_(True))
+                ).all()
+            )
+            notify_users(
+                db,
+                sa_ids,
+                title=f"Security Alert: Account Locked (@{user.username})",
+                message=f"{user.full_name} (@{user.username}) was locked for {settings.ACCOUNT_LOCKOUT_MINUTES} minutes after {settings.ACCOUNT_LOCKOUT_MAX_ATTEMPTS} consecutive failed login attempts (IP: {ip_address or 'local'}).",
+                category="PASSWORD_RESET",
+                sender_user_id=None,
+                link_path="/super-admin/activity-logs",
+                commit=False,
+            )
         db.commit()
+        if locked_now:
+            raise HTTPException(
+                status_code=status.HTTP_423_LOCKED,
+                detail=f"Account locked for {settings.ACCOUNT_LOCKOUT_MINUTES} minutes after {settings.ACCOUNT_LOCKOUT_MAX_ATTEMPTS} consecutive failed login attempts.",
+            )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password.",
         )
+
+    # Successful password verification -> clear any previous failed-attempt counter
+    user.failed_login_attempts = 0
+    user.locked_until = None
+
+    # Enforce 90-day password rotation policy (triggers forced change screen on expiry)
+    if settings.PASSWORD_EXPIRY_DAYS > 0 and user.password_changed_at is not None:
+        changed_dt = (
+            user.password_changed_at.replace(tzinfo=timezone.utc)
+            if user.password_changed_at.tzinfo is None
+            else user.password_changed_at
+        )
+        if (now_check - changed_dt) >= timedelta(days=settings.PASSWORD_EXPIRY_DAYS):
+            user.must_change_password = True
 
     if not user.is_active:
         raise HTTPException(
@@ -217,7 +286,13 @@ def change_own_password(
     user = db.get(User, principal.user_id)
     if not user or not verify_password(current_password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect.")
+    validate_password_complexity(new_password)
+    ensure_password_not_reused(new_password, user.password_hash, user.password_history_json)
+
+    now = datetime.now(timezone.utc)
+    user.password_history_json = push_password_history(user.password_history_json, user.password_hash)
     user.password_hash = hash_password(new_password)
+    user.password_changed_at = now
     user.must_change_password = False
 
     # Revoke all OTHER sessions for security hygiene
@@ -228,7 +303,6 @@ def change_own_password(
             UserSession.revoked_at.is_(None),
         )
     ).all()
-    now = datetime.now(timezone.utc)
     for s in other_sessions:
         s.revoked_at = now
 

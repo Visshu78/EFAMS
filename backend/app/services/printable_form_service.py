@@ -406,6 +406,108 @@ def generate_synthetic_handwritten_scan(
 # OPENCV PAGE DECODING, FIDUCIAL ALIGNMENT, OMR & ANSWER-ZONE CROPPING
 # =====================================================================
 
+MAX_OCR_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB hard cap
+ALLOWED_OCR_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
+_DANGEROUS_IMG_MARKERS = (b"<script", b"<!doctype html", b"<?php", b"<svg", b"javascript:")
+_DANGEROUS_PDF_MARKERS = (b"/JavaScript", b"/JS ", b"/Launch", b"/OpenAction", b"/RichMedia")
+
+
+def validate_and_sanitize_ocr_upload(file_bytes: bytes, filename: str) -> Tuple[bytes, str]:
+    """
+    Defence-grade upload validation before OpenCV/PyMuPDF/VLM ever touch the file:
+    1. Enforces non-empty & <= 10 MB size cap.
+    2. Validates strict file extension allowlist (.jpg, .jpeg, .png, .webp, .pdf).
+    3. Verifies true magic bytes match the claimed extension.
+    4. Rejects polyglot / embedded script / malicious PDF action payloads.
+    5. Strips ALL EXIF/GPS/camera metadata from phone photos by re-encoding clean RGB pixels.
+    Returns (sanitized_bytes, canonical_extension).
+    """
+    from pathlib import Path
+    from fastapi import HTTPException, status
+    from PIL import ImageOps
+
+    if not file_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded scan file is empty.")
+    if len(file_bytes) > MAX_OCR_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="Uploaded file exceeds the 10 MB security limit.",
+        )
+
+    clean_name = (filename or "").strip().lower()
+    ext = Path(clean_name).suffix
+    if ext not in ALLOWED_OCR_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported file type '{ext or 'unknown'}'. Allowed: .jpg, .jpeg, .png, .webp, .pdf.",
+        )
+
+    # Magic-byte verification
+    is_jpeg = file_bytes.startswith(b"\xff\xd8\xff")
+    is_png = file_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+    is_webp = len(file_bytes) >= 12 and file_bytes[:4] == b"RIFF" and file_bytes[8:12] == b"WEBP"
+    is_pdf = file_bytes.startswith(b"%PDF-")
+
+    if ext in (".jpg", ".jpeg") and not is_jpeg:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid JPEG file signature (magic-byte mismatch).")
+    if ext == ".png" and not is_png:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid PNG file signature (magic-byte mismatch).")
+    if ext == ".webp" and not is_webp:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid WEBP file signature (magic-byte mismatch).")
+    if ext == ".pdf" and not is_pdf:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid PDF file signature (magic-byte mismatch).")
+
+    # Polyglot / active-payload screening
+    if is_pdf:
+        for marker in _DANGEROUS_PDF_MARKERS:
+            if marker in file_bytes:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Rejected PDF: contains active script or launch actions.",
+                )
+        try:
+            doc = fitz.open(stream=file_bytes, filetype="pdf")
+            page_cnt = len(doc)
+            is_enc = doc.is_encrypted
+            doc.close()
+        except Exception:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Corrupted or unreadable PDF file.")
+        if is_enc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Encrypted PDFs are not accepted.")
+        if page_cnt < 1 or page_cnt > 10:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="PDF must contain between 1 and 10 pages.")
+        return file_bytes, ".pdf"
+
+    # Image polyglot check (inspect header & tail for embedded scripts/HTML/PHP)
+    lower_sample = (file_bytes[:65536] + file_bytes[-16384:]).lower()
+    for marker in _DANGEROUS_IMG_MARKERS:
+        if marker in lower_sample:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Rejected image: contains suspicious embedded script or polyglot markup.",
+            )
+
+    # Verify image integrity, guard against decompression bombs, and strip ALL EXIF/GPS metadata
+    Image.MAX_IMAGE_PIXELS = 40_000_000
+    try:
+        with Image.open(io.BytesIO(file_bytes)) as probe:
+            probe.verify()
+        with Image.open(io.BytesIO(file_bytes)) as raw_img:
+            oriented = ImageOps.exif_transpose(raw_img).convert("RGB")
+            # Rebuild clean pixel buffer with zero EXIF/GPS/comment metadata
+            clean_img = Image.frombytes("RGB", oriented.size, oriented.tobytes())
+            out_buf = io.BytesIO()
+            if ext == ".png":
+                clean_img.save(out_buf, format="PNG")
+            else:
+                clean_img.save(out_buf, format="JPEG", quality=92)
+            return out_buf.getvalue(), (".png" if ext == ".png" else ".jpg")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Corrupted or malformed image file.")
+
+
 def decode_uploaded_document_to_images(file_bytes: bytes, filename: str) -> List[Image.Image]:
     """Accepts either PDF scans or JPG/PNG/WEBP camera photos."""
     lower = (filename or "").lower()

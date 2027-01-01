@@ -317,3 +317,8 @@ class SendNotificationRequest(BaseModel):
     title: str = Field(min_length=2, max_length=160)
     message: str = Field(min_length=2, max_length=1500)
     link_path: Optional[str] = Field(default=None, max_length=255)
+
+
+class ReviewSubmissionRequest(BaseModel):
+    decision: Literal["APPROVE", "REJECT"]
+    remarks: Optional[str] = Field(default=None, max_length=1000)

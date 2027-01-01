@@ -356,7 +356,7 @@ export const UserManagementPage: React.FC = () => {
         </div>
       )}
 
-      <div className="card-surface p-4 mb-5 flex flex-col sm:flex-row gap-3">
+      <div className="mb-5 flex flex-col sm:flex-row gap-3">
         {!selectedParentUser && (
           <select
             value={roleFilter}

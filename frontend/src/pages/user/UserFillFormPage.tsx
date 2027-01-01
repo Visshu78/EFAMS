@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Lock,
   Printer,
+  RotateCcw,
   Save,
   ScanLine,
   Send,
@@ -34,6 +35,7 @@ export const UserFillFormPage: React.FC = () => {
 
   const [savingDraft, setSavingDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [pullingBack, setPullingBack] = useState(false);
   const [extractingOcr, setExtractingOcr] = useState(false);
   const [sourceMode, setSourceMode] = useState<'DIGITAL' | 'OCR_ASSISTED'>('DIGITAL');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -219,6 +221,27 @@ export const UserFillFormPage: React.FC = () => {
     }
   };
 
+  const handlePullBack = async () => {
+    if (!formId) return;
+    if (!window.confirm('Pull back this submitted form to editable draft so you can revise and resubmit?')) {
+      return;
+    }
+    setPullingBack(true);
+    setValidationErrors([]);
+    try {
+      await apiRequest(`/feedback-forms/${formId}/pull-back`, { method: 'POST' });
+      await loadForm();
+      setReviewMode(false);
+      setConfirmFinalLock(false);
+      setBanner('Form pulled back to editable draft. Make your changes and resubmit when ready.');
+      window.dispatchEvent(new Event('parakh:notifications-updated'));
+    } catch (err) {
+      if (err instanceof ApiError) setValidationErrors([err.message]);
+    } finally {
+      setPullingBack(false);
+    }
+  };
+
   const activeSec = sections[currentStepIdx];
 
   return (
@@ -239,21 +262,60 @@ export const UserFillFormPage: React.FC = () => {
         actions={<StatusBadge status={formContext.status} />}
       />
 
-      {/* Clean Locked Banner */}
+      {/* Returned / Rejected by Admin Banner */}
+      {!isLocked && formContext.review_remarks && (
+        <div className="mb-5 p-4 rounded-xl bg-crimson/10 border border-crimson/35 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-crimson shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-bold text-crimson">Returned by Admin for Revision</p>
+            <p className="text-xs text-ink mt-1">{formContext.review_remarks}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Clean Locked / Approval Banner */}
       {isLocked && formContext.submission && (
-        <div className="mb-6 p-4 rounded-md bg-sage-bg border border-olive/40 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-6 p-4 rounded-xl bg-sage-bg border border-olive/35 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Lock className="w-5 h-5 text-olive shrink-0" />
             <div>
               <p className="text-sm font-bold text-sage-text">
-                Feedback Submitted & Locked ({formContext.submission.submission_reference})
+                {formContext.submission.approval_status === 'APPROVED'
+                  ? `Approved & Permanently Locked (${formContext.submission.submission_reference})`
+                  : `Submitted • Pending Admin Approval (${formContext.submission.submission_reference})`}
               </p>
               <p className="text-xs text-muted">
                 Submitted on {formatDateTime(formContext.submission.submitted_at)}
+                {formContext.submission.reviewed_by_name &&
+                  ` • Approved by ${formContext.submission.reviewed_by_name}`}
               </p>
+              {formContext.submission.review_remarks && (
+                <p className="text-xs text-ink mt-1">
+                  Admin Note: {formContext.submission.review_remarks}
+                </p>
+              )}
             </div>
           </div>
-          <span className="text-xs font-bold text-sage-text">Read-Only Record</span>
+          <div className="flex items-center gap-2">
+            <StatusBadge
+              status={
+                formContext.submission.approval_status === 'APPROVED'
+                  ? 'APPROVED'
+                  : 'PENDING_APPROVAL'
+              }
+            />
+            {formContext.can_pull_back && (
+              <button
+                type="button"
+                disabled={pullingBack}
+                onClick={handlePullBack}
+                className="btn-secondary py-1.5 px-3 text-xs border-crimson/40 text-crimson hover:bg-crimson hover:text-white"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {pullingBack ? 'Pulling Back...' : 'Pull Back for Edit'}
+              </button>
+            )}
+          </div>
         </div>
       )}
 

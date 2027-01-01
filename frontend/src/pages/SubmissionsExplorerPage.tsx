@@ -53,6 +53,8 @@ export const SubmissionsExplorerPage: React.FC = () => {
   const [viewMode, setViewMode] = useState<'hierarchy' | 'flat'>('hierarchy');
 
   const [detailModal, setDetailModal] = useState<any | null>(null);
+  const [reviewRemarks, setReviewRemarks] = useState('');
+  const [reviewing, setReviewing] = useState(false);
 
   const buildQueryString = () => {
     const qs = new URLSearchParams();
@@ -109,8 +111,32 @@ export const SubmissionsExplorerPage: React.FC = () => {
   };
 
   const openDetail = async (formId: string) => {
+    setReviewRemarks('');
     const rec = await apiRequest(`/submissions/${formId}`);
     setDetailModal(rec);
+  };
+
+  const handleReviewDecision = async (decision: 'APPROVE' | 'REJECT') => {
+    if (!detailModal?.feedback_form_id) return;
+    if (decision === 'REJECT' && !reviewRemarks.trim()) {
+      alert('Please enter a short reason/remark before rejecting so the user knows what to revise.');
+      return;
+    }
+    setReviewing(true);
+    try {
+      await apiRequest(`/submissions/${detailModal.feedback_form_id}/review`, {
+        method: 'POST',
+        body: JSON.stringify({ decision, remarks: reviewRemarks.trim() || null }),
+      });
+      setDetailModal(null);
+      setReviewRemarks('');
+      fetchRecords();
+      window.dispatchEvent(new Event('parakh:notifications-updated'));
+    } catch (err: any) {
+      alert(err?.message || 'Unable to process review decision.');
+    } finally {
+      setReviewing(false);
+    }
   };
 
   const activeExtraFilterCount = [
@@ -224,7 +250,7 @@ export const SubmissionsExplorerPage: React.FC = () => {
       />
 
       {/* Simple Top Bar: Search + Quick Status Tabs + Collapsible "More Filters" */}
-      <div className="card-surface p-4 mb-5 space-y-4">
+      <div className="mb-5 space-y-3">
         <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-muted absolute left-3 top-2.5" />
@@ -499,7 +525,15 @@ export const SubmissionsExplorerPage: React.FC = () => {
                               {r.equipment_identifier}
                             </td>
                             <td className="py-2.5 px-4">
-                              <StatusBadge status={r.status} />
+                              <StatusBadge
+                                status={
+                                  r.status === 'SUBMITTED'
+                                    ? r.approval_status === 'APPROVED'
+                                      ? 'APPROVED'
+                                      : 'PENDING_APPROVAL'
+                                    : r.status
+                                }
+                              />
                             </td>
                             <td className="py-2.5 px-4 text-xs text-muted whitespace-nowrap">
                               {formatDateTime(r.submitted_at)}
@@ -609,7 +643,15 @@ export const SubmissionsExplorerPage: React.FC = () => {
                     {r.assigned_user_name || 'Unassigned'}
                   </td>
                   <td className="py-3 px-4">
-                    <StatusBadge status={r.status} />
+                    <StatusBadge
+                      status={
+                        r.status === 'SUBMITTED'
+                          ? r.approval_status === 'APPROVED'
+                            ? 'APPROVED'
+                            : 'PENDING_APPROVAL'
+                          : r.status
+                      }
+                    />
                   </td>
                   <td className="py-3 px-4 text-xs text-muted whitespace-nowrap">
                     {formatDateTime(r.submitted_at)}
@@ -646,11 +688,64 @@ export const SubmissionsExplorerPage: React.FC = () => {
         maxWidth="max-w-4xl"
       >
         {detailModal && detailModal.submission && (
-          <DynamicFormRenderer
-            schema={detailModal.template_version.schema_json}
-            value={detailModal.submission.response_json.sections}
-            readOnly
-          />
+          <div className="space-y-4">
+            {detailModal.can_review ? (
+              <div className="p-4 rounded-xl bg-subtle border border-khakiborder space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-ink">
+                    Admin Review Action
+                  </p>
+                  <StatusBadge status="PENDING_APPROVAL" />
+                </div>
+                <input
+                  type="text"
+                  value={reviewRemarks}
+                  onChange={(e) => setReviewRemarks(e.target.value)}
+                  placeholder="Optional approval note, or required reason if rejecting for revision..."
+                  className="input-field text-xs"
+                />
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={reviewing}
+                    onClick={() => handleReviewDecision('REJECT')}
+                    className="btn-danger py-1.5 px-3 text-xs"
+                  >
+                    {reviewing ? 'Processing...' : 'Reject & Return for Edit'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={reviewing}
+                    onClick={() => handleReviewDecision('APPROVE')}
+                    className="btn-primary py-1.5 px-3 text-xs"
+                  >
+                    {reviewing ? 'Processing...' : 'Approve Submission'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="p-3 rounded-xl bg-sage-bg border border-olive/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-sage-text">
+                  {detailModal.submission.approval_status === 'APPROVED'
+                    ? `Approved${detailModal.submission.reviewed_by_name ? ` by ${detailModal.submission.reviewed_by_name}` : ''}`
+                    : 'Pending Admin Approval'}
+                </span>
+                <StatusBadge
+                  status={
+                    detailModal.submission.approval_status === 'APPROVED'
+                      ? 'APPROVED'
+                      : 'PENDING_APPROVAL'
+                  }
+                />
+              </div>
+            )}
+
+            <DynamicFormRenderer
+              schema={detailModal.template_version.schema_json}
+              value={detailModal.submission.response_json.sections}
+              readOnly
+            />
+          </div>
         )}
       </Modal>
     </div>

@@ -186,7 +186,7 @@ export const AdminManagementPage: React.FC = () => {
 
       <PasswordResetQueuePanel />
 
-      <div className="card-surface p-4 mb-5 flex flex-col sm:flex-row gap-3">
+      <div className="mb-5 flex flex-col sm:flex-row gap-3">
         <select value={accountView} onChange={(e) => setAccountView(e.target.value as typeof accountView)} className="input-field sm:max-w-48">
           <option value="ADMIN">Admins</option>
           <option value="USER">Users</option>

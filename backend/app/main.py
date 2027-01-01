@@ -18,9 +18,36 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
-    if "parent_user_id" not in {column["name"] for column in inspect(engine).get_columns("users")}:
-        with engine.begin() as connection:
+    inspector = inspect(engine)
+    user_cols = {column["name"] for column in inspector.get_columns("users")}
+    with engine.begin() as connection:
+        if "parent_user_id" not in user_cols:
             connection.execute(text("ALTER TABLE users ADD COLUMN parent_user_id VARCHAR(36)"))
+        if "failed_login_attempts" not in user_cols:
+            connection.execute(text("ALTER TABLE users ADD COLUMN failed_login_attempts INTEGER NOT NULL DEFAULT 0"))
+        if "locked_until" not in user_cols:
+            connection.execute(text("ALTER TABLE users ADD COLUMN locked_until DATETIME"))
+        if "password_changed_at" not in user_cols:
+            connection.execute(text("ALTER TABLE users ADD COLUMN password_changed_at DATETIME"))
+            connection.execute(text("UPDATE users SET password_changed_at = CURRENT_TIMESTAMP WHERE password_changed_at IS NULL"))
+        if "password_history_json" not in user_cols:
+            connection.execute(text("ALTER TABLE users ADD COLUMN password_history_json JSON"))
+    ff_cols = {column["name"] for column in inspector.get_columns("feedback_forms")}
+    if "review_remarks" not in ff_cols:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE feedback_forms ADD COLUMN review_remarks TEXT"))
+    fs_cols = {column["name"] for column in inspector.get_columns("feedback_submissions")}
+    with engine.begin() as connection:
+        if "approval_status" not in fs_cols:
+            connection.execute(
+                text("ALTER TABLE feedback_submissions ADD COLUMN approval_status VARCHAR(24) NOT NULL DEFAULT 'PENDING_APPROVAL'")
+            )
+        if "reviewed_by" not in fs_cols:
+            connection.execute(text("ALTER TABLE feedback_submissions ADD COLUMN reviewed_by VARCHAR(36)"))
+        if "reviewed_at" not in fs_cols:
+            connection.execute(text("ALTER TABLE feedback_submissions ADD COLUMN reviewed_at DATETIME"))
+        if "review_remarks" not in fs_cols:
+            connection.execute(text("ALTER TABLE feedback_submissions ADD COLUMN review_remarks TEXT"))
     with SessionLocal() as db:
         initialize_database_seed(db)
     # Pre-warm local GPU model in background so first OCR/Summary upload starts immediately (skipped in pytest/CPU)

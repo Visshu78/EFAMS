@@ -274,6 +274,7 @@ def list_user_assigned_forms(
             FeedbackSubmission.id,
             FeedbackSubmission.submission_reference,
             FeedbackSubmission.submitted_at,
+            FeedbackSubmission.approval_status,
         )
         .join(EquipmentItem, FeedbackForm.equipment_item_id == EquipmentItem.id)
         .join(Distribution, FeedbackForm.distribution_id == Distribution.id)
@@ -308,12 +309,15 @@ def list_user_assigned_forms(
 
     rows = db.execute(stmt).all()
     out = []
-    for form, item, dist, cat_name, ver_num, tmpl_name, sub_id, sub_ref, sub_at in rows:
+    for form, item, dist, cat_name, ver_num, tmpl_name, sub_id, sub_ref, sub_at, approval_status in rows:
         out.append(
             {
                 "feedback_form_id": form.id,
                 "form_reference": form.form_reference,
                 "status": form.status,
+                "approval_status": approval_status,
+                "can_pull_back": bool(sub_id and (approval_status or "PENDING_APPROVAL") == "PENDING_APPROVAL"),
+                "review_remarks": form.review_remarks,
                 "equipment_item_id": item.id,
                 "item_sequence": item.item_sequence,
                 "equipment_identifier": item.equipment_identifier,
@@ -362,11 +366,27 @@ def get_feedback_form_for_filling(
     sub = db.scalar(select(FeedbackSubmission).where(FeedbackSubmission.feedback_form_id == form.id))
     assigned_user = db.get(User, form.assigned_user_id) if form.assigned_user_id else None
 
+    reviewer = db.get(User, sub.reviewed_by) if (sub and sub.reviewed_by) else None
+    approval_status = sub.approval_status if sub else None
+    can_pull_back = bool(
+        sub
+        and form.assigned_user_id == principal.user_id
+        and (approval_status or "PENDING_APPROVAL") == "PENDING_APPROVAL"
+    )
+    can_review = bool(
+        sub
+        and (approval_status or "PENDING_APPROVAL") == "PENDING_APPROVAL"
+        and (principal.is_super_admin or (principal.is_admin and form.admin_id == principal.user_id))
+    )
+
     return {
         "feedback_form_id": form.id,
         "form_reference": form.form_reference,
         "status": form.status,
         "is_locked": form.status == FeedbackFormStatus.SUBMITTED.value or sub is not None,
+        "can_pull_back": can_pull_back,
+        "can_review": can_review,
+        "review_remarks": form.review_remarks,
         "equipment": {
             "id": item.id if item else "",
             "equipment_name": dist.equipment_name,
@@ -400,6 +420,10 @@ def get_feedback_form_for_filling(
             "submission_reference": sub.submission_reference,
             "response_json": sub.response_json,
             "integrity_checksum": sub.integrity_checksum,
+            "approval_status": sub.approval_status or "PENDING_APPROVAL",
+            "reviewed_by_name": reviewer.full_name if reviewer else None,
+            "reviewed_at": sub.reviewed_at,
+            "review_remarks": sub.review_remarks,
             "submitted_at": sub.submitted_at,
         }
         if sub
@@ -522,9 +546,10 @@ def submit_final_feedback(
     )
     db.add(submission)
 
-    # Lock FeedbackForm and EquipmentItem permanently
+    # Lock FeedbackForm and EquipmentItem (Pending Admin Approval)
     form.status = FeedbackFormStatus.SUBMITTED.value
     form.draft_response_json = None
+    form.review_remarks = None
     item = db.get(EquipmentItem, form.equipment_item_id)
     if item:
         item.status = EquipmentItemStatus.SUBMITTED.value
@@ -619,6 +644,8 @@ def list_feedback_records(
             FeedbackSubmission.submission_reference,
             FeedbackSubmission.submitted_at,
             FeedbackSubmission.integrity_checksum,
+            FeedbackSubmission.approval_status,
+            FeedbackSubmission.review_remarks.label("sub_review_remarks"),
         )
         .join(EquipmentItem, FeedbackForm.equipment_item_id == EquipmentItem.id)
         .join(Distribution, FeedbackForm.distribution_id == Distribution.id)
@@ -683,6 +710,8 @@ def list_feedback_records(
                 "submission_reference": r.submission_reference,
                 "submitted_at": r.submitted_at,
                 "integrity_checksum": r.integrity_checksum,
+                "approval_status": r.approval_status,
+                "review_remarks": r.sub_review_remarks,
                 "equipment_item_id": eq.id,
                 "equipment_identifier": eq.equipment_identifier,
                 "serial_number": eq.serial_number,
@@ -714,3 +743,209 @@ def get_submission_detail(
     if sub:
         return get_feedback_form_for_filling(db, principal, sub.feedback_form_id)
     return get_feedback_form_for_filling(db, principal, submission_or_form_id)
+
+
+def pull_back_submitted_feedback(
+    db: Session,
+    principal: PrincipalContext,
+    feedback_form_id: str,
+    *,
+    ip_address: Optional[str] = None,
+) -> dict[str, Any]:
+    """
+    Allows the assigned User / Sub-User (or Admin filling own form) to pull back a
+    submitted form for editing ONLY while it is still PENDING_APPROVAL by Admin.
+    """
+    form = db.get(FeedbackForm, feedback_form_id)
+    if not form or form.assigned_user_id != principal.user_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Feedback form not found.")
+
+    sub = db.scalar(select(FeedbackSubmission).where(FeedbackSubmission.feedback_form_id == form.id))
+    if not sub:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This form has not been submitted yet.",
+        )
+    if (sub.approval_status or "PENDING_APPROVAL") == "APPROVED":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot pull back: this submission has already been approved by the Admin.",
+        )
+
+    dist = db.get(Distribution, form.distribution_id)
+    item = db.get(EquipmentItem, form.equipment_item_id)
+    prev_ref = sub.submission_reference
+
+    # Restore submitted answers back into editable draft
+    form.draft_response_json = sub.response_json
+    form.status = FeedbackFormStatus.IN_PROGRESS.value
+    if item:
+        item.status = EquipmentItemStatus.ASSIGNED.value
+
+    db.delete(sub)
+    db.flush()
+    if dist:
+        sync_distribution_derived_status(db, dist)
+
+    if form.admin_id and form.admin_id != principal.user_id:
+        from app.services.notification_service import notify_users
+
+        notify_users(
+            db,
+            [form.admin_id],
+            title=f"Form Pulled Back: {dist.equipment_name if dist else form.form_reference}",
+            message=f"{principal.full_name} pulled back {item.equipment_identifier if item else form.form_reference} ({prev_ref}) for revision.",
+            category="INFO",
+            sender_user_id=principal.user_id,
+            link_path=f"/admin/distributions/{dist.id}" if dist else "/admin/submissions",
+            commit=False,
+        )
+
+    log_activity(
+        db,
+        actor_id=principal.user_id,
+        actor_role=principal.role.value,
+        admin_scope_id=form.admin_id,
+        action="FEEDBACK_PULLED_BACK",
+        entity_type="FeedbackForm",
+        entity_id=form.id,
+        ip_address=ip_address,
+        metadata_json={
+            "previous_submission_reference": prev_ref,
+            "equipment_identifier": item.equipment_identifier if item else "",
+        },
+    )
+    db.commit()
+    return {
+        "feedback_form_id": form.id,
+        "status": form.status,
+        "message": "Form pulled back to editable draft. Make your edits and resubmit when ready.",
+    }
+
+
+def review_submitted_feedback(
+    db: Session,
+    principal: PrincipalContext,
+    submission_or_form_id: str,
+    *,
+    decision: str,
+    remarks: Optional[str] = None,
+    ip_address: Optional[str] = None,
+) -> dict[str, Any]:
+    """
+    Allows the owning Admin (or Super Admin) to APPROVE or REJECT a submitted feedback form.
+    - APPROVE: permanently locks the submission (disables User pull-back) and notifies User.
+    - REJECT: returns the form to editable draft (IN_PROGRESS) with review_remarks and notifies User.
+    """
+    if not (principal.is_admin or principal.is_super_admin):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only Admins can approve or reject submissions.")
+
+    sub = db.get(FeedbackSubmission, submission_or_form_id)
+    if not sub:
+        sub = db.scalar(select(FeedbackSubmission).where(FeedbackSubmission.feedback_form_id == submission_or_form_id))
+    if not sub:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Submitted feedback record not found.")
+
+    form = db.get(FeedbackForm, sub.feedback_form_id)
+    if not form:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Feedback form not found.")
+    if principal.is_admin and form.admin_id != principal.user_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found in your scope.")
+
+    if (sub.approval_status or "PENDING_APPROVAL") == "APPROVED":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This submission is already approved.")
+
+    dist = db.get(Distribution, form.distribution_id)
+    item = db.get(EquipmentItem, form.equipment_item_id)
+    clean_remarks = (remarks or "").strip()[:1000] or None
+    now_utc = datetime.now(timezone.utc)
+    eq_label = item.equipment_identifier if item else (dist.equipment_name if dist else form.form_reference)
+
+    from app.services.notification_service import notify_users
+
+    if decision == "APPROVE":
+        sub.approval_status = "APPROVED"
+        sub.reviewed_by = principal.user_id
+        sub.reviewed_at = now_utc
+        sub.review_remarks = clean_remarks
+        form.review_remarks = None
+
+        if form.assigned_user_id and form.assigned_user_id != principal.user_id:
+            notify_users(
+                db,
+                [form.assigned_user_id],
+                title=f"Feedback Approved: {eq_label}",
+                message=f"{principal.full_name} approved your submission ({sub.submission_reference})."
+                + (f" Note: {clean_remarks}" if clean_remarks else ""),
+                category="INFO",
+                sender_user_id=principal.user_id,
+                link_path=f"/user/forms/{form.id}",
+                commit=False,
+            )
+
+        log_activity(
+            db,
+            actor_id=principal.user_id,
+            actor_role=principal.role.value,
+            admin_scope_id=form.admin_id,
+            action="FEEDBACK_APPROVED",
+            entity_type="FeedbackSubmission",
+            entity_id=sub.submission_reference,
+            ip_address=ip_address,
+            metadata_json={"equipment_identifier": eq_label, "remarks": clean_remarks or ""},
+        )
+        db.commit()
+        return {
+            "feedback_form_id": form.id,
+            "submission_id": sub.id,
+            "approval_status": "APPROVED",
+            "message": "Submission approved and permanently locked.",
+        }
+
+    # REJECT -> Return to User as editable draft
+    prev_ref = sub.submission_reference
+    form.draft_response_json = sub.response_json
+    form.status = FeedbackFormStatus.IN_PROGRESS.value
+    form.review_remarks = clean_remarks or "Returned by Admin for revision."
+    if item:
+        item.status = EquipmentItemStatus.ASSIGNED.value
+
+    db.delete(sub)
+    db.flush()
+    if dist:
+        sync_distribution_derived_status(db, dist)
+
+    if form.assigned_user_id and form.assigned_user_id != principal.user_id:
+        notify_users(
+            db,
+            [form.assigned_user_id],
+            title=f"Feedback Returned for Revision: {eq_label}",
+            message=f"{principal.full_name} rejected submission {prev_ref}. Reason: {form.review_remarks}",
+            category="REMINDER",
+            sender_user_id=principal.user_id,
+            link_path=f"/user/forms/{form.id}",
+            commit=False,
+        )
+
+    log_activity(
+        db,
+        actor_id=principal.user_id,
+        actor_role=principal.role.value,
+        admin_scope_id=form.admin_id,
+        action="FEEDBACK_REJECTED",
+        entity_type="FeedbackForm",
+        entity_id=form.id,
+        ip_address=ip_address,
+        metadata_json={
+            "previous_submission_reference": prev_ref,
+            "equipment_identifier": eq_label,
+            "remarks": form.review_remarks,
+        },
+    )
+    db.commit()
+    return {
+        "feedback_form_id": form.id,
+        "status": form.status,
+        "approval_status": "REJECTED",
+        "message": "Submission rejected and returned to the user for revision.",
+    }

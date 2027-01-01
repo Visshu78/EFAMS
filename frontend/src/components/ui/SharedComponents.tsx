@@ -51,27 +51,27 @@ export const KpiCard: React.FC<{
 
 export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
   const normalized = (status || '').toUpperCase();
-  if (['SUBMITTED', 'COMPLETED', 'ACTIVE'].includes(normalized)) {
+  if (['SUBMITTED', 'COMPLETED', 'ACTIVE', 'APPROVED'].includes(normalized)) {
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sage-bg text-sage-text border border-olive/25">
         <span className="w-1.5 h-1.5 rounded-full bg-olive" />
-        {normalized.replace('_', ' ')}
+        {normalized.replace(/_/g, ' ')}
       </span>
     );
   }
-  if (['IN_PROGRESS', 'ASSIGNED'].includes(normalized)) {
+  if (['IN_PROGRESS', 'ASSIGNED', 'PENDING_APPROVAL'].includes(normalized)) {
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-gold/15 text-ink border border-gold/50">
         <span className="w-1.5 h-1.5 rounded-full bg-gold" />
-        {normalized.replace('_', ' ')}
+        {normalized.replace(/_/g, ' ')}
       </span>
     );
   }
-  if (['CANCELLED', 'INACTIVE', 'UNASSIGNED'].includes(normalized)) {
+  if (['CANCELLED', 'INACTIVE', 'UNASSIGNED', 'REJECTED'].includes(normalized)) {
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-crimson/10 text-crimson border border-crimson/30">
         <span className="w-1.5 h-1.5 rounded-full bg-crimson" />
-        {normalized.replace('_', ' ')}
+        {normalized.replace(/_/g, ' ')}
       </span>
     );
   }
@@ -79,7 +79,7 @@ export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
   return (
     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-chrome text-muted border border-khakiborder">
       <span className="w-1.5 h-1.5 rounded-full bg-muted/60" />
-      {normalized.replace('_', ' ')}
+      {normalized.replace(/_/g, ' ')}
     </span>
   );
 };

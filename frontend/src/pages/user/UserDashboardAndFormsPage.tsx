@@ -1,19 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  LabelList,
-  Legend,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { ArrowUpDown, CheckCircle2, ClipboardEdit, Clock, Eye, FileText, Search } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
@@ -65,39 +51,6 @@ export const UserDashboardPage: React.FC = () => {
   const pendingForms = filterAndSort(data.pending_forms || []);
   const completedForms = filterAndSort(data.completed_forms || []);
 
-  // Build crisp visual chart data for both Users and Sub-Users
-  const allRawForms = [...(data.pending_forms || []), ...(data.completed_forms || [])];
-  const inProgressCnt = (data.pending_forms || []).filter((f: any) => f.status === 'IN_PROGRESS').length;
-  const notStartedCnt = Math.max(0, (data.pending_forms || []).length - inProgressCnt);
-  const statusPieData = [
-    { name: 'Completed', value: (data.completed_forms || []).length },
-    { name: 'In Progress', value: inProgressCnt },
-    { name: 'Pending', value: notStartedCnt },
-  ].filter((d) => d.value > 0);
-
-  const eqMap: Record<string, { name: string; submitted: number; pending: number }> = {};
-  for (const f of allRawForms) {
-    const key = f.equipment_name || 'Equipment';
-    if (!eqMap[key]) eqMap[key] = { name: key, submitted: 0, pending: 0 };
-    if (f.status === 'SUBMITTED') eqMap[key].submitted += 1;
-    else eqMap[key].pending += 1;
-  }
-  const equipmentBarData = Object.values(eqMap);
-
-  const subUsersList: any[] = data.sub_users || [];
-  const subUsersHaveForms = subUsersList.some((su) => (su.assigned_forms || 0) > 0);
-  const subUserBarData = subUsersList.map((su) => ({
-    name: su.full_name,
-    submitted: su.submitted_forms || 0,
-    pending: su.pending_forms || 0,
-  }));
-  const showSubUserChart = !isSubUser && subUsersList.length > 0 && subUsersHaveForms;
-  const rightBarData = (showSubUserChart ? subUserBarData : equipmentBarData).map((item) => {
-    const tot = item.submitted + item.pending;
-    const pct = tot > 0 ? Math.round((item.submitted / tot) * 100) : 0;
-    return { ...item, progressLabel: `${item.submitted}/${tot} (${pct}%)` };
-  });
-
   return (
     <div>
       <PageHeader
@@ -131,136 +84,8 @@ export const UserDashboardPage: React.FC = () => {
         />
       </div>
 
-      <div className="card-surface p-4 mb-6">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-muted">
-            Personal Assessment Completion Progress
-          </span>
-          <span className="text-xs font-semibold text-ink">
-            {data.kpis.completed_forms} of {data.kpis.total_assigned_forms} Units Completed
-          </span>
-        </div>
-        <ProgressBar percentage={data.kpis.completion_percentage} />
-      </div>
-
-      {/* Visual Analytics Row (Donut + Horizontal Progress Bar) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-6">
-        <div className="lg:col-span-5 card-surface p-5">
-          <div className="flex items-center justify-between mb-1">
-            <h3 className="text-sm font-bold text-ink">
-              {isSubUser ? 'Sub-User Submission Status' : 'My Submission Status'}
-            </h3>
-            <span className="text-xs font-bold text-olive bg-sage-bg px-2.5 py-0.5 rounded-full border border-olive/25">
-              {data.kpis.completion_percentage}% Done
-            </span>
-          </div>
-          <p className="text-xs text-muted mb-3">Completed vs In-Progress vs Pending forms</p>
-          <div className="h-52">
-            {statusPieData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={statusPieData}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={48}
-                    outerRadius={76}
-                    paddingAngle={3}
-                  >
-                    {statusPieData.map((entry, idx) => (
-                      <Cell
-                        key={idx}
-                        fill={
-                          entry.name === 'Completed'
-                            ? '#3F4A36'
-                            : entry.name === 'In Progress'
-                            ? '#D4AF37'
-                            : '#B91C1C'
-                        }
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#FAF9F5',
-                      borderColor: '#D8D2C3',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="h-full flex items-center justify-center text-xs text-muted">
-                No forms assigned yet.
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="lg:col-span-7 card-surface p-5">
-          <h3 className="text-sm font-bold text-ink">
-            {showSubUserChart ? 'Sub-Users Feedback Progress' : 'Assigned Equipment Progress'}
-          </h3>
-          <p className="text-xs text-muted mb-3">
-            {showSubUserChart
-              ? 'Submitted vs pending forms across Sub-Users reporting to you'
-              : 'Submitted vs pending evaluations grouped by equipment'}
-          </p>
-          <div className="max-h-56 overflow-y-auto pr-1">
-            {rightBarData.length > 0 ? (
-              <div style={{ height: Math.max(200, rightBarData.length * 46) }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={rightBarData} layout="vertical" margin={{ left: 10, right: 82 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C3" horizontal={false} />
-                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#52594E' }} />
-                    <YAxis
-                      dataKey="name"
-                      type="category"
-                      width={140}
-                      tick={{ fontSize: 11, fontWeight: 600, fill: '#1B2118' }}
-                    />
-                    <Tooltip
-                      cursor={{ fill: '#EFECE2', opacity: 0.7 }}
-                      contentStyle={{
-                        backgroundColor: '#FAF9F5',
-                        borderColor: '#D8D2C3',
-                        fontSize: '12px',
-                      }}
-                    />
-                    <Legend wrapperStyle={{ fontSize: '12px' }} />
-                    <Bar dataKey="submitted" name="Submitted" stackId="a" fill="#3F4A36" maxBarSize={26} />
-                    <Bar
-                      dataKey="pending"
-                      name="Pending"
-                      stackId="a"
-                      fill="#D4AF37"
-                      maxBarSize={26}
-                      radius={[0, 3, 3, 0]}
-                    >
-                      <LabelList
-                        dataKey="progressLabel"
-                        position="right"
-                        offset={8}
-                        style={{ fontSize: 11, fontWeight: 700, fill: '#1B2118' }}
-                      />
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            ) : (
-              <div className="h-52 flex items-center justify-center text-xs text-muted">
-                No assigned equipment data yet.
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
       {/* Search & Sort Controls */}
-      <div className="card-surface p-4 mb-6 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+      <div className="mb-6 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-muted absolute left-3 top-2.5" />
           <input
@@ -502,7 +327,7 @@ export const UserFormsListPage: React.FC<{
         description="Select any assigned equipment unit to complete or inspect its 7-section evaluation."
       />
 
-      <div className="card-surface p-4 mb-5 grid grid-cols-1 sm:grid-cols-4 gap-3">
+      <div className="mb-5 grid grid-cols-1 sm:grid-cols-4 gap-3">
         <div className="relative sm:col-span-2">
           <Search className="w-4 h-4 text-muted absolute left-3 top-2.5" />
           <input

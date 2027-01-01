@@ -198,7 +198,7 @@ export const DistributionsPage: React.FC = () => {
       />
 
       {/* Filter Bar */}
-      <div className="card-surface p-4 mb-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="mb-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <div className="relative lg:col-span-2">
           <Search className="w-4 h-4 text-muted absolute left-3 top-2.5" />
           <input

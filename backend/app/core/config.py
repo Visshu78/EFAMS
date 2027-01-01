@@ -10,9 +10,14 @@ class Settings(BaseSettings):
 
     JWT_SECRET_KEY: str = "efams-dev-confidential-change-in-production-9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c"
     JWT_ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
-    REFRESH_SESSION_EXPIRE_DAYS: int = 7
-    AUTH_RATE_LIMIT_PER_MINUTE: int = 30
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    REFRESH_SESSION_EXPIRE_DAYS: int = 1
+    AUTH_RATE_LIMIT_PER_MINUTE: int = 10
+    ACCOUNT_LOCKOUT_MAX_ATTEMPTS: int = 5
+    ACCOUNT_LOCKOUT_MINUTES: int = 15
+    PASSWORD_MIN_LENGTH: int = 8
+    PASSWORD_HISTORY_COUNT: int = 3
+    PASSWORD_EXPIRY_DAYS: int = 90
 
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
 

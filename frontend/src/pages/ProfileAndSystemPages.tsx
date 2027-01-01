@@ -87,7 +87,7 @@ export const ActivityLogsPage: React.FC = () => {
         }
       />
 
-      <div className="card-surface p-4 mb-5 flex flex-wrap items-center gap-3">
+      <div className="mb-5 flex flex-wrap items-center gap-3">
         <label className="text-xs font-bold uppercase text-muted">Filter by Event:</label>
         <select
           value={actionFilter}
@@ -186,7 +186,10 @@ export const ProfilePage: React.FC = () => {
     e.preventDefault();
     setMsg(null);
     if (newPassword.length < 8) {
-      setMsg({ type: 'err', text: 'New password must be at least 8 characters long.' });
+      setMsg({
+        type: 'err',
+        text: 'New password must be at least 8 characters with uppercase, lowercase, number, and special character.',
+      });
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -300,6 +303,9 @@ export const ProfilePage: React.FC = () => {
                 onChange={(e) => setNewPassword(e.target.value)}
                 className="input-field"
               />
+              <p className="text-[11px] text-muted mt-1">
+                Requires uppercase, lowercase, number & special character. Cannot reuse last 3 passwords.
+              </p>
             </div>
             <div>
               <label className="label-text">Retype New Password</label>

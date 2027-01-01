@@ -1,9 +1,11 @@
 import hashlib
 import json
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 
+from fastapi import HTTPException, status
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
@@ -25,6 +27,61 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return _pwd_hasher.verify(password_hash, plain_password)
     except (VerifyMismatchError, InvalidHashError):
         return False
+
+
+def validate_password_complexity(plain_password: str) -> None:
+    """
+    Enforces strict defence-grade password policy:
+    - Minimum length (default 10 chars)
+    - At least 1 uppercase letter, 1 lowercase letter, 1 digit, and 1 special character
+    """
+    min_len = settings.PASSWORD_MIN_LENGTH
+    missing: List[str] = []
+    if len(plain_password or "") < min_len:
+        missing.append(f"at least {min_len} characters")
+    if not re.search(r"[A-Z]", plain_password or ""):
+        missing.append("1 uppercase letter")
+    if not re.search(r"[a-z]", plain_password or ""):
+        missing.append("1 lowercase letter")
+    if not re.search(r"\d", plain_password or ""):
+        missing.append("1 number")
+    if not re.search(r"[^A-Za-z0-9]", plain_password or ""):
+        missing.append("1 special character")
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Password does not meet complexity policy: requires {', '.join(missing)}.",
+        )
+
+
+def ensure_password_not_reused(
+    plain_password: str,
+    current_hash: Optional[str],
+    history_hashes: Optional[List[str]],
+) -> None:
+    """Blocks reusing the current password or any of the last N (default 3) previous passwords."""
+    limit = max(1, settings.PASSWORD_HISTORY_COUNT)
+    recent_hashes: List[str] = []
+    if current_hash:
+        recent_hashes.append(current_hash)
+    for h in (history_hashes or [])[-limit:]:
+        if h and h not in recent_hashes:
+            recent_hashes.append(h)
+
+    for old_h in recent_hashes:
+        if verify_password(plain_password, old_h):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Password cannot match your current password or any of your last {limit} passwords.",
+            )
+
+
+def push_password_history(history_hashes: Optional[List[str]], old_hash: Optional[str]) -> List[str]:
+    limit = max(1, settings.PASSWORD_HISTORY_COUNT)
+    hist = list(history_hashes or [])
+    if old_hash:
+        hist.append(old_hash)
+    return hist[-limit:]
 
 
 def create_access_token(

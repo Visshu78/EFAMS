@@ -30,6 +30,7 @@ from app.schemas.api_schemas import (
     RefreshTokenRequest,
     ResetCredentialRequest,
     ResolvePasswordResetRequest,
+    ReviewSubmissionRequest,
     SaveDraftRequest,
     SendNotificationRequest,
     SessionOut,
@@ -676,6 +677,39 @@ def submit_feedback_form(
     )
 
 
+@api_router.post("/feedback-forms/{feedback_form_id}/pull-back", tags=["User Feedback"])
+def pull_back_feedback(
+    feedback_form_id: str,
+    request: Request,
+    principal: PrincipalContext = Depends(require_roles(UserRole.USER, UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+):
+    return submission_service.pull_back_submitted_feedback(
+        db,
+        principal,
+        feedback_form_id,
+        ip_address=request.client.host if request.client else None,
+    )
+
+
+@api_router.post("/submissions/{submission_or_form_id}/review", tags=["Feedback Management"])
+def review_submission(
+    submission_or_form_id: str,
+    payload: ReviewSubmissionRequest,
+    request: Request,
+    principal: PrincipalContext = Depends(require_roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: Session = Depends(get_db),
+):
+    return submission_service.review_submitted_feedback(
+        db,
+        principal,
+        submission_or_form_id,
+        decision=payload.decision,
+        remarks=payload.remarks,
+        ip_address=request.client.host if request.client else None,
+    )
+
+
 @api_router.get("/feedback-forms/{feedback_form_id}/printable-pdf", tags=["Handwritten OCR & AI"])
 def download_printable_feedback_form_pdf(
     feedback_form_id: str,
@@ -784,6 +818,7 @@ async def extract_uploaded_handwritten_scan(
 ):
     from starlette.concurrency import run_in_threadpool
     from app.services.ai_engine_service import extract_handwritten_scan_to_sections
+    from app.services.printable_form_service import validate_and_sanitize_ocr_upload
 
     ctx = submission_service.get_feedback_form_for_filling(db, principal, feedback_form_id)
     if ctx["is_locked"]:
@@ -793,8 +828,7 @@ async def extract_uploaded_handwritten_scan(
         )
 
     raw_bytes = await file.read()
-    if not raw_bytes:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded scan file is empty.")
+    sanitized_bytes, safe_ext = validate_and_sanitize_ocr_upload(raw_bytes, file.filename or "scan.pdf")
 
     meta = {
         "form_reference": ctx["form_reference"],
@@ -807,8 +841,8 @@ async def extract_uploaded_handwritten_scan(
         extract_handwritten_scan_to_sections,
         schema_json=ctx["template_version"]["schema_json"],
         meta=meta,
-        file_bytes=raw_bytes,
-        filename=file.filename or "scan.pdf",
+        file_bytes=sanitized_bytes,
+        filename=f"sanitized_scan{safe_ext}",
     )
 
     # Automatically persist extracted answers into draft_response_json for step-by-step user review

@@ -37,6 +37,8 @@ export const DistributionDetailPage: React.FC = () => {
 
   // View Submitted Response Modal
   const [submissionView, setSubmissionView] = useState<any | null>(null);
+  const [reviewRemarks, setReviewRemarks] = useState('');
+  const [reviewing, setReviewing] = useState(false);
   const [remindOpen, setRemindOpen] = useState(false);
   const [remindMsg, setRemindMsg] = useState('');
   const [reminding, setReminding] = useState(false);
@@ -130,8 +132,32 @@ export const DistributionDetailPage: React.FC = () => {
   };
 
   const inspectSubmission = async (formId: string) => {
+    setReviewRemarks('');
     const rec = await apiRequest(`/submissions/${formId}`);
     setSubmissionView(rec);
+  };
+
+  const handleReviewSubmission = async (decision: 'APPROVE' | 'REJECT') => {
+    if (!submissionView?.feedback_form_id) return;
+    if (decision === 'REJECT' && !reviewRemarks.trim()) {
+      alert('Please enter a short reason before rejecting so the user knows what to revise.');
+      return;
+    }
+    setReviewing(true);
+    try {
+      await apiRequest(`/submissions/${submissionView.feedback_form_id}/review`, {
+        method: 'POST',
+        body: JSON.stringify({ decision, remarks: reviewRemarks.trim() || null }),
+      });
+      setSubmissionView(null);
+      setReviewRemarks('');
+      loadDetail();
+      window.dispatchEvent(new Event('parakh:notifications-updated'));
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Unable to review submission.');
+    } finally {
+      setReviewing(false);
+    }
   };
 
   const handleSendPendingReminder = async (e: React.FormEvent) => {
@@ -298,7 +324,7 @@ export const DistributionDetailPage: React.FC = () => {
       </div>
 
       {/* Item Filter Bar */}
-      <div className="card-surface p-4 mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 flex-1">
           <div className="relative flex-1 min-w-[220px] max-w-sm">
             <Search className="w-4 h-4 text-muted absolute left-3 top-2.5" />
@@ -568,6 +594,58 @@ export const DistributionDetailPage: React.FC = () => {
                 </code>
               </div>
             </div>
+
+            {submissionView.can_review ? (
+              <div className="p-4 rounded-xl bg-subtle border border-khakiborder space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-ink">
+                    Admin Review Action
+                  </p>
+                  <StatusBadge status="PENDING_APPROVAL" />
+                </div>
+                <input
+                  type="text"
+                  value={reviewRemarks}
+                  onChange={(e) => setReviewRemarks(e.target.value)}
+                  placeholder="Optional approval note, or required reason if rejecting for revision..."
+                  className="input-field text-xs"
+                />
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={reviewing}
+                    onClick={() => handleReviewSubmission('REJECT')}
+                    className="btn-danger py-1.5 px-3 text-xs"
+                  >
+                    {reviewing ? 'Processing...' : 'Reject & Return for Edit'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={reviewing}
+                    onClick={() => handleReviewSubmission('APPROVE')}
+                    className="btn-primary py-1.5 px-3 text-xs"
+                  >
+                    {reviewing ? 'Processing...' : 'Approve Submission'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="p-3 rounded-xl bg-sage-bg border border-olive/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-sage-text">
+                  {submissionView.submission.approval_status === 'APPROVED'
+                    ? `Approved${submissionView.submission.reviewed_by_name ? ` by ${submissionView.submission.reviewed_by_name}` : ''}`
+                    : 'Pending Admin Approval'}
+                </span>
+                <StatusBadge
+                  status={
+                    submissionView.submission.approval_status === 'APPROVED'
+                      ? 'APPROVED'
+                      : 'PENDING_APPROVAL'
+                  }
+                />
+              </div>
+            )}
+
             <DynamicFormRenderer
               schema={submissionView.template_version.schema_json}
               value={submissionView.submission.response_json.sections}

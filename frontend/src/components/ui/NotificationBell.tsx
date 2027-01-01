@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck, Send } from 'lucide-react';
+import { Bell, CheckCheck, CheckCircle2, Send } from 'lucide-react';
 import { apiRequest, ApiError } from '../../lib/api';
 import { Modal, formatDateTime } from './SharedComponents';
 
@@ -41,6 +42,7 @@ export const NotificationBell: React.FC = () => {
   );
   const [sending, setSending] = useState(false);
   const [sendFeedback, setSendFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -66,8 +68,28 @@ export const NotificationBell: React.FC = () => {
   useEffect(() => {
     fetchNotifications();
     fetchTargets();
-    const timer = window.setInterval(fetchNotifications, 30000);
-    return () => window.clearInterval(timer);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        fetchNotifications();
+      }
+    };
+    const onCustomRefresh = () => {
+      fetchNotifications();
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    window.addEventListener('parakh:notifications-updated', onCustomRefresh);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchNotifications();
+      }
+    }, 4000);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.removeEventListener('parakh:notifications-updated', onCustomRefresh);
+      window.clearInterval(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -136,15 +158,12 @@ export const NotificationBell: React.FC = () => {
           message,
         }),
       });
-      setSendFeedback({
-        type: 'ok',
-        text: `Notification sent to ${res.sent_count} recipient(s).`,
-      });
       setSelectedUserIds([]);
-      setTimeout(() => {
-        setSendOpen(false);
-        setSendFeedback(null);
-      }, 1100);
+      setSendOpen(false);
+      setSendFeedback(null);
+      window.dispatchEvent(new Event('parakh:notifications-updated'));
+      setToastMsg(`Reminder sent to ${res.sent_count} recipient${res.sent_count === 1 ? '' : 's'}.`);
+      window.setTimeout(() => setToastMsg(null), 4000);
     } catch (err) {
       setSendFeedback({
         type: 'err',
@@ -427,6 +446,22 @@ export const NotificationBell: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      {toastMsg &&
+        createPortal(
+          <div className="fixed bottom-5 right-5 z-[110] flex items-center gap-2.5 px-4 py-3 rounded-xl bg-olive text-white text-xs font-semibold shadow-elevated border border-gold/50">
+            <CheckCircle2 className="w-4 h-4 text-gold shrink-0" />
+            <span>{toastMsg}</span>
+            <button
+              type="button"
+              onClick={() => setToastMsg(null)}
+              className="ml-2 text-gold underline text-[11px]"
+            >
+              Close
+            </button>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -119,6 +119,44 @@ export const AppLayout: React.FC = () => {
   const [changingPwd, setChangingPwd] = useState(false);
   const [pwdError, setPwdError] = useState<string | null>(null);
 
+  // 10-Minute Idle Session Timeout (warns at 9:00, auto-signs out at 10:00)
+  const IDLE_LIMIT_MS = 10 * 60 * 1000;
+  const WARN_BEFORE_MS = 60 * 1000;
+  const lastActivityRef = useRef<number>(Date.now());
+  const [idleSecondsLeft, setIdleSecondsLeft] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    lastActivityRef.current = Date.now();
+
+    const markActive = () => {
+      lastActivityRef.current = Date.now();
+      setIdleSecondsLeft(null);
+    };
+
+    const events: (keyof WindowEventMap)[] = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'];
+    events.forEach((ev) => window.addEventListener(ev, markActive, { passive: true }));
+
+    const timer = window.setInterval(async () => {
+      const elapsed = Date.now() - lastActivityRef.current;
+      const remaining = IDLE_LIMIT_MS - elapsed;
+      if (remaining <= 0) {
+        window.clearInterval(timer);
+        await logout();
+        navigate('/login?timeout=1', { replace: true });
+      } else if (remaining <= WARN_BEFORE_MS) {
+        setIdleSecondsLeft(Math.ceil(remaining / 1000));
+      } else {
+        setIdleSecondsLeft(null);
+      }
+    }, 1000);
+
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, markActive));
+      window.clearInterval(timer);
+    };
+  }, [user, logout, navigate]);
+
   if (!user) return null;
 
   const groups = (GROUPED_NAV[user.role] || []).map((grp) => ({
@@ -135,7 +173,7 @@ export const AppLayout: React.FC = () => {
     e.preventDefault();
     setPwdError(null);
     if (newPwd.length < 8) {
-      setPwdError('New password must be at least 8 characters long.');
+      setPwdError('New password must be at least 8 characters with uppercase, lowercase, number, and special character.');
       return;
     }
     if (newPwd !== confirmPwd) {
@@ -208,7 +246,7 @@ export const AppLayout: React.FC = () => {
                   minLength={8}
                   value={newPwd}
                   onChange={(e) => setNewPwd(e.target.value)}
-                  placeholder="Choose a strong new password"
+                  placeholder="Upper, lower, number & special char"
                   className="input-field"
                 />
               </div>
@@ -363,6 +401,24 @@ export const AppLayout: React.FC = () => {
           </header>
 
           <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+            {idleSecondsLeft !== null && (
+              <div className="mb-4 p-3.5 rounded-xl bg-crimson/10 border border-crimson/35 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <span className="font-semibold text-crimson">
+                  Session inactivity warning: You will be automatically signed out in{' '}
+                  <strong>{idleSecondsLeft}s</strong> for terminal security.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    lastActivityRef.current = Date.now();
+                    setIdleSecondsLeft(null);
+                  }}
+                  className="btn-primary py-1.5 px-3 text-xs"
+                >
+                  Stay Signed In
+                </button>
+              </div>
+            )}
             <Outlet />
           </main>
         </div>

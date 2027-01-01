@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, HelpCircle, KeyRound, Lock, Shield } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, ApiError } from '../lib/api';
@@ -8,6 +8,8 @@ import { Modal } from '../components/ui/SharedComponents';
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const timedOut = searchParams.get('timeout') === '1';
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -104,6 +106,11 @@ export const LoginPage: React.FC = () => {
             </div>
 
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              {timedOut && !error && (
+                <div className="p-3 rounded-lg bg-gold/15 border border-gold/50 text-xs font-semibold text-ink">
+                  You were automatically signed out after 10 minutes of inactivity. Please sign in again.
+                </div>
+              )}
               {error && (
                 <div className="p-3 rounded bg-crimson/10 border border-crimson/40 text-xs font-semibold text-crimson">
                   {error}
